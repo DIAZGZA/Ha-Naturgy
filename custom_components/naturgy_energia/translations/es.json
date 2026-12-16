@@ -166,5 +166,19 @@
         "daily": "Una vez al día"
       }
     }
+  },
+  "issues": {
+    "backup_off": {
+      "title": "Las facturas de Naturgy no tienen copia de seguridad",
+      "description": "Las copias automáticas de Home Assistant están desactivadas. Si falla el disco, perderías las facturas y el histórico que Naturgy ya no muestra.\n\nActívalas en **Ajustes → Sistema → Copias de seguridad** y guarda alguna fuera de este servidor."
+    },
+    "backup_not_encrypted": {
+      "title": "La copia de seguridad con tus datos de Naturgy no está cifrada",
+      "description": "La copia incluye tus facturas, tu DNI y la clave que descifra la contraseña de Naturgy. Quien consiga el archivo podría leerlo todo.\n\nActiva el cifrado en **Ajustes → Sistema → Copias de seguridad** y guarda la clave de cifrado fuera de este servidor: sin ella no se puede restaurar."
+    },
+    "backup_only_local": {
+      "title": "La copia de seguridad está solo en este servidor",
+      "description": "Si falla el disco, se pierden a la vez las facturas de Naturgy y su copia.\n\nAñade otra ubicación en **Ajustes → Sistema → Copias de seguridad**, por ejemplo un disco de red o la nube."
+    }
   }
 }

@@ -1,0 +1,29 @@
+# Publica una versión cuando cambia el número en manifest.json, para que HACS la muestre.
+name: Publicar versión
+
+on:
+  push:
+    branches: [main]
+    paths: ["custom_components/naturgy_energia/manifest.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Publicar, si esa versión no existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er .version custom_components/naturgy_energia/manifest.json)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version ya está publicada"
+            exit 0
+          fi
+          awk -v v="## $version " 'index($0, v) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notas.md
+          test -s notas.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "v$version" --notes-file notas.md

@@ -96,17 +96,30 @@ En `/config/naturgy_facturas/`, dentro de tu servidor:
 - 📁 **Facturas en PDF**, por vivienda, año de emisión y servicio.
 - 🗄️ **Base de datos** con facturas, consumo y monedero. Conserva lo que Naturgy deja de mostrar.
 
-Activa las copias de seguridad de Home Assistant: es lo que te protege si falla el disco.
-
 ## 🔄 Cuándo se actualiza
 
 **Una vez al mes**, o al pulsar ⟳ en la tarjeta. Puedes cambiarlo a semanal o diario. El histórico se descarga los primeros días, 12 facturas cada vez.
 
-## 🔒 Tus datos
+## 🔒 Seguridad
 
-- Solo lee: no cambia nada en tu contrato.
-- La contraseña se guarda **cifrada** y se envía únicamente a `api.naturgy.com`. La clave está en el mismo servidor: [qué protege y qué no](DOCS.md#-seguridad).
+- **Solo lee:** no cambia nada en tu contrato.
+- **Contraseña cifrada**, que se envía únicamente a `api.naturgy.com`. La clave está en el mismo servidor: [qué protege y qué no](DOCS.md#-seguridad).
+- **Facturas privadas:** los PDF solo se abren con la sesión iniciada en Home Assistant.
+- **Diagnóstico sin datos personales:** no incluye DNI, direcciones, CUPS ni importes.
 - La tarjeta muestra el CUPS. Tápalo si compartes una captura.
+
+### 💾 Copias de seguridad
+
+Las facturas y la base de datos entran en las copias de Home Assistant. Durante la copia no se escribe en la base de datos, para que se guarde entera.
+
+Configúralas en **Ajustes → Sistema → Copias de seguridad**:
+
+1. Activa la copia **automática**.
+2. Guarda alguna **fuera del servidor**: un disco de red o la nube.
+3. Déjala **cifrada**. La copia lleva tus facturas, tu DNI y la clave de la contraseña.
+4. Guarda la **clave de cifrado** en otro sitio. Sin ella no podrás restaurar.
+
+Si falta alguno de los tres primeros puntos, te avisa en **Ajustes → Reparaciones**.
 
 ## 📚 Más información
 

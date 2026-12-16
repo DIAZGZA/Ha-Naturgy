@@ -127,7 +127,7 @@ GROUP BY v.nombre, anio ORDER BY v.nombre, anio;
 ```
 
 > [!IMPORTANT]
-> La base de datos y los PDF entran en las copias de seguridad de Home Assistant. Actívalas y guarda alguna **fuera del servidor**: es lo que te protege si falla el disco.
+> La base de datos y los PDF entran en las copias de seguridad de Home Assistant. Configúralas como se explica en [Copias de seguridad](#-copias-de-seguridad).
 
 ## 📊 Sensores
 
@@ -186,6 +186,24 @@ Es la cuota de mantenimiento de la caldera. En la factura viene sin IVA; la tarj
 - El DNI, las facturas y la base de datos no se cifran.
 - Los PDF solo se abren con la sesión iniciada. Cualquier usuario de tu Home Assistant puede ver los de la tarjeta.
 - La tarjeta y los avisos muestran el CUPS: tápalo si compartes una captura.
+
+### 💾 Copias de seguridad
+
+Mientras Home Assistant hace la copia, la integración no escribe en la base de datos. Lo que estuviera leyendo se guarda al terminar.
+
+Cada día, y después de cada copia, comprueba la copia **automática** y avisa en **Ajustes → Reparaciones**:
+
+| Aviso | Qué falta |
+|---|---|
+| **No tienen copia de seguridad** | Activarla en **Ajustes → Sistema → Copias de seguridad** |
+| **No está cifrada** | Activar el cifrado, también en cada ubicación de fuera del servidor |
+| **Está solo en este servidor** | Añadir otra ubicación: un disco de red o la nube |
+
+- Solo avisa: no cambia tu configuración. Si lo tienes así a propósito, puedes ignorar el aviso.
+- Guarda la clave de cifrado fuera del servidor. Sin ella no se puede restaurar.
+- Las copias que hagas con otro programa no se comprueban.
+
+**Para recuperar los datos**, restaura la copia con los ajustes de Home Assistant incluidos. Vuelven las facturas, el histórico y la contraseña, que se sigue descifrando porque su clave va en la copia.
 
 ## 🛠️ Problemas frecuentes
 

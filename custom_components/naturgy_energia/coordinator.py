@@ -28,6 +28,7 @@ from .archive import (
     merge_series,
     merge_supplies,
 )
+from .backup import async_writing
 from .const import (
     CONF_FREQUENCY,
     CONF_HOMES,
@@ -94,7 +95,10 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                 ),
             )
             try:
-                await self.hass.async_add_executor_job(self._archive.create, self.data)
+                async with async_writing(self.hass):
+                    await self.hass.async_add_executor_job(
+                        self._archive.create, self.data
+                    )
             except (sqlite3.Error, OSError) as err:
                 _LOGGER.error("No se pudo crear la base de datos: %s", err)
 
@@ -264,7 +268,8 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         }
         if saved is not None:
             try:
-                await self.hass.async_add_executor_job(self._archive.save, data)
+                async with async_writing(self.hass):
+                    await self.hass.async_add_executor_job(self._archive.save, data)
             except (sqlite3.Error, OSError) as err:
                 _LOGGER.error("No se pudo guardar en la base de datos: %s", err)
                 problems["base_datos"] = str(err)

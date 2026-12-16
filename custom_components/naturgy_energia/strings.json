@@ -166,5 +166,19 @@
         "daily": "Once a day"
       }
     }
+  },
+  "issues": {
+    "backup_off": {
+      "title": "Your Naturgy invoices have no backup",
+      "description": "Automatic Home Assistant backups are off. If the disk fails, you would lose the invoices and the history that Naturgy no longer shows.\n\nTurn them on in **Settings → System → Backups** and keep one outside this server."
+    },
+    "backup_not_encrypted": {
+      "title": "The backup with your Naturgy data is not encrypted",
+      "description": "The backup includes your invoices, your DNI and the key that decrypts the Naturgy password. Anyone who gets the file could read everything.\n\nTurn on encryption in **Settings → System → Backups** and keep the encryption key outside this server: you cannot restore without it."
+    },
+    "backup_only_local": {
+      "title": "The backup is only on this server",
+      "description": "If the disk fails, the Naturgy invoices and their backup are lost together.\n\nAdd another location in **Settings → System → Backups**, such as a network drive or the cloud."
+    }
   }
 }

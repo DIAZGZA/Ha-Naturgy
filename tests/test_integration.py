@@ -5,6 +5,7 @@ from datetime import timedelta
 import json
 from pathlib import Path
 import sqlite3
+import time
 from unittest.mock import patch
 
 import httpx
@@ -15,6 +16,10 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.naturgy_energia import api
+from custom_components.naturgy_energia.backup import (
+    async_post_backup,
+    async_pre_backup,
+)
 from custom_components.naturgy_energia.const import DOMAIN
 from custom_components.naturgy_energia.coordinator import data_store
 from custom_components.naturgy_energia.diagnostics import (
@@ -22,9 +27,14 @@ from custom_components.naturgy_energia.diagnostics import (
 )
 from custom_components.naturgy_energia.invoice_pdf import parse_text
 from custom_components.naturgy_energia.secret import async_decrypt, key_store
+from homeassistant.components.backup.config import ScheduleRecurrence
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -734,6 +744,55 @@ async def test_damaged_database_is_not_overwritten(hass, naturgy):
     assert database.read_bytes() == before
     assert "base_datos" in entry.runtime_data.data["problemas"]
     assert float(value(hass, entry, "luz_last_invoice", "S1").state) == 50.5
+
+
+async def test_database_rests_during_backup(hass, naturgy, freezer):
+    """Mientras se hace la copia no se escribe, y después se guarda lo pendiente."""
+    entry = await setup(hass)
+    database = naturgy.folder / "naturgy_energia.db"
+    naturgy.override["balanceBattery"] = httpx.Response(200, json={"current_total": 99})
+    freezer.tick(timedelta(days=31))
+    await async_pre_backup(hass)
+    before = database.read_bytes()
+    reading = hass.async_create_task(entry.runtime_data.async_refresh())
+    for _ in range(40):
+        # Con el reloj parado, asyncio.sleep no terminaría nunca.
+        await hass.async_add_executor_job(time.sleep, 0.02)
+    assert not reading.done()
+    assert database.read_bytes() == before
+    await async_post_backup(hass)
+    await reading
+    with sqlite3.connect(database) as db:
+        assert (99,) in db.execute("SELECT saldo FROM saldos").fetchall()
+    # Un final de copia sin principio no rompe nada.
+    await async_post_backup(hass)
+
+
+async def test_backup_notices(hass, naturgy):
+    """Reparaciones dice qué falta, y el aviso se va al corregirlo."""
+    assert await async_setup_component(hass, "backup", {})
+    entry = await setup(hass)
+    config = hass.data["backup"].config
+
+    def notices():
+        return [key for domain, key in ir.async_get(hass).issues if domain == DOMAIN]
+
+    assert notices() == ["backup_off"]
+    for changes, expected in (
+        ({"schedule": {"recurrence": ScheduleRecurrence.DAILY},
+          "create_backup": {"agent_ids": ["hassio.local"], "password": None}}, "backup_not_encrypted"),
+        ({"create_backup": {"password": "clave"}}, "backup_only_local"),
+        ({"create_backup": {"agent_ids": ["hassio.local", "hassio.nas"]},
+          "agents": {"hassio.nas": {"protected": False}}}, "backup_not_encrypted"),
+        ({"agents": {"hassio.nas": {"protected": True}}}, None),
+        ({"schedule": {"recurrence": ScheduleRecurrence.NEVER}}, "backup_off"),
+    ):
+        config.update(**changes)
+        await async_pre_backup(hass)
+        await async_post_backup(hass)
+        assert notices() == ([expected] if expected else [])
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert notices() == []
 
 
 async def test_monthly_but_finishes_history_first(hass, naturgy, freezer):

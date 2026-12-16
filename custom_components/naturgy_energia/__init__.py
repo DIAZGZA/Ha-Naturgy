@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+from functools import partial
+
 from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
+from .backup import async_check_backups, async_clear_issues
 from .const import DOMAIN
 from .coordinator import NaturgyConfigEntry, NaturgyCoordinator, data_store
 from .frontend import async_register_frontend
@@ -39,6 +45,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> b
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    entry.async_on_unload(async_at_started(hass, async_check_backups))
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, partial(async_check_backups, hass), timedelta(days=1)
+        )
+    )
+
     # No se usa async_config_entry_first_refresh: si fallara, Home Assistant
     # repetiría la entrada a los pocos segundos y Naturgy podría bloquear la cuenta.
     # La lectura completa tarda, así que va en segundo plano.
@@ -61,3 +74,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> 
     await data_store(hass, entry.entry_id).async_remove()
     if not hass.config_entries.async_entries(DOMAIN):
         await key_store(hass).async_remove()
+        async_clear_issues(hass)

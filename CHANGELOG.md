@@ -1,12 +1,13 @@
 # Historial de cambios
 
-## Aviso de fin de contrato · 16/12/2026
+## 0.3.3 · 16/12/2026
 
-Cambia solo el plano (*blueprint*), no la integración. Para recibirlo: **Ajustes → Automatizaciones y escenas → Planos → ⋮ → Volver a importar**.
+- **Nuevo:** aviso en **Reparaciones** si las copias de seguridad automáticas están apagadas, sin cifrar o solo en el propio servidor.
+- **Nuevo:** la base de datos no se modifica mientras se hace una copia de seguridad, para que se copie entera.
+- **Nuevo:** HACS muestra el número de versión y las novedades, en vez de un código como `1b75598`.
+- **Nuevo:** aviso de fin de contrato por móvil, WhatsApp y correo, cada uno con su interruptor y con mensaje de prueba.
 
-- 📱 Aviso en el móvil, 💬 por WhatsApp y ✉️ por correo, cada uno con su interruptor.
-- Mensaje de prueba con **⋮ → Ejecutar acciones**.
-- Si un canal falla, los demás avisan igual.
+> El aviso de fin de contrato es un plano y se actualiza aparte: **Ajustes → Automatizaciones y escenas → Planos → ⋮ → Volver a importar**.
 
 ## 0.3.2 · 16/12/2026
 
