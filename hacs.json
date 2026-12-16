@@ -1,4 +1,5 @@
 {
   "name": "Naturgy Energía (no oficial)",
-  "homeassistant": "2026.10.0"
+  "homeassistant": "2026.10.0",
+  "country": "ES"
 }

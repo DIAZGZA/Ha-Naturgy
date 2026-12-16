@@ -139,3 +139,7 @@ Si falta alguno de los tres primeros puntos, te avisa en **Ajustes → Reparacio
 ## 🙏 Créditos
 
 El acceso a la API se basa en [naturgy-cli](https://github.com/Jotis86/naturgy_cli), de Jotis86, con licencia MIT. Consulta [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## ⚖️ Licencia
+
+[MIT](LICENSE). La marca Naturgy no está incluida: pertenece a su propietario.
