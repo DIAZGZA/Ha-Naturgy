@@ -8,7 +8,10 @@ from unittest.mock import patch
 
 import httpx
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
 
 from custom_components.naturgy_energia import api
 from custom_components.naturgy_energia.const import DOMAIN
@@ -20,6 +23,7 @@ from custom_components.naturgy_energia.invoice_pdf import parse_text
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
 YEAR = dt_util.utcnow().year
@@ -31,6 +35,7 @@ SOLAR = [
     "Impuesto electricidad 10,00 € x 5,000000 % 0,50 €",
     "IVA (20%) 10,00 € x 20% 2,00 €",
     "Total a pagar 5,00 €",
+    "Fecha final de contrato: 17/07/2031",
 ]
 BOILER = ["Total consumo 1.200,5 kWh", "Uso Batería Virtual -20,00 €", "Servicios 10,00 €", "IVA (21%) 10,00 € x 21% 2,10 €"]
 
@@ -68,6 +73,7 @@ def product(family, number):
         "isActive": True,
         "productType": {"productTypeFamily": family},
         "techData": {"cups": f"ES00{number}"},
+        "endDate": "2030-01-31" if number == "12" else None,
     }
 
 
@@ -238,7 +244,7 @@ async def test_values(hass, naturgy):
     assert float(value(hass, entry, "wallet_used_total", "S2").state) == 6.6
     assert float(value(hass, entry, "wallet_used_year", "S2").state) == 0
     names = [s.name for s in hass.states.async_all("sensor")]
-    assert len(names) == len(set(names)) == 5 + 8 + 5 + 6
+    assert len(names) == len(set(names)) == 5 + 11 + 5 + 6
     assert naturgy.calls[-1] == "logout"
     assert {p.parent.name for p in naturgy.folder.rglob("*.pdf")} == {
         "luz", "gas",
@@ -261,6 +267,61 @@ async def test_invoice_breakdown(hass, naturgy):
     assert "Importe a cargar en la Batería Virtual #,## €" in details["vivienda_2_luz"]["lineas_ultima"]
 
 
+async def test_contract_details(hass, naturgy):
+    entry = await setup(hass)
+    solar = value(hass, entry, "luz_contract_end", "S2")
+    assert (solar.state, solar.attributes["cups"]) == ("2031-07-17", "ES0021")
+    assert (solar.attributes["servicio"], solar.attributes["vivienda"]) == ("Luz", "Huesca")
+    assert value(hass, entry, "gas_contract_end", "S1").state == "2030-01-31"
+    assert value(hass, entry, "luz_contract_end", "S1").state == "unknown"
+
+
+async def test_contract_notice(hass, naturgy, freezer):
+    """Avisa una vez, dos meses antes, también si ese día estaba apagado."""
+    await setup(hass)
+    blueprint = "ha_naturgy/aviso_fin_contrato.yaml"
+    source = COMPONENT.parents[1] / "blueprints/automation" / blueprint
+    target = Path(hass.config.path("blueprints/automation")) / blueprint
+    target.parent.mkdir(parents=True)
+    target.write_text(source.read_text("utf8"), "utf8")
+    config = {"automation": {"use_blueprint": {"path": blueprint, "input": {}}}}
+    assert await async_setup_component(hass, "automation", config)
+    await hass.async_block_till_done()
+    assert hass.states.async_entity_ids("automation")
+    calls = async_mock_service(hass, "persistent_notification", "create")
+
+    async def run(text):
+        freezer.move_to(f"{text} 18:00:00+00:00")
+        await hass.services.async_call(
+            "automation",
+            "trigger",
+            {"entity_id": hass.states.async_entity_ids("automation"), "skip_condition": False},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        return len(calls)
+
+    # El gas termina el 31/01/2030: el aviso toca el 30/11/2029.
+    assert await run("2029-11-29") == 0
+    assert await run("2029-11-30") == 1
+    assert calls[0].data["message"].splitlines()[:4] == [
+        "📄 Gas de Teruel",
+        "🔌 CUPS: ES0012",
+        "📅 Termina el 31/01/2030",
+        "⏳ Días restantes: 62",
+    ]
+    assert await run("2029-12-01") == 1
+    # La luz termina el 17/07/2031. El 17/05 estaba apagado: avisa el 20/05.
+    assert await run("2031-05-16") == 1
+    assert await run("2031-05-20") == 2
+    assert "Luz de Huesca" in calls[1].data["message"]
+    assert "Gas" not in calls[1].data["message"]
+    assert await run("2031-06-20") == 2
+    await hass.services.async_call(
+        "automation", "turn_off", {"entity_id": "all"}, blocking=True
+    )
+
+
 async def test_broken_pdf_does_not_break_the_reading(hass, naturgy):
     with patch.dict(PDFS, {"docF3": b"%PDF-1.4 roto"}):
         entry = await setup(hass)
@@ -273,6 +334,8 @@ def test_breakdown_without_price_column():
                         "Importe a cargar en la Batería Virtual 7,20 €")
     assert (parsed["excedentes_kwh"], parsed["valoracion"]) == (300, 18)
     assert parse_text("")["valoracion"] is None
+    contract = parse_text("Código CUPS: ES9999000011112222AB\nFecha final de contrato: 01/02/2030")
+    assert (contract["cups"], contract["fin_contrato"]) == ("ES9999000011112222AB", "2030-02-01")
 
 
 def test_real_layouts():

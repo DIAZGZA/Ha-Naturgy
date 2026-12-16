@@ -26,6 +26,32 @@ def year_total(invoices: list[dict[str, Any]] | None, year: int) -> float | None
     )
 
 
+def contract_info(
+    data: dict[str, Any], supply_id: str, family: str
+) -> dict[str, str | None]:
+    """CUPS y fin de contrato. La fecha sale de la última factura leída que la trae."""
+    products = [
+        p
+        for s in data["viviendas"]
+        if s["id"] == supply_id
+        for p in s["products"]
+        if p["family"] == family
+    ]
+    product = next((p for p in products if p["active"]), next(iter(products), {}))
+    details = [
+        data["detalle"].get(f["id"], {})
+        for f in family_invoices(data, supply_id, family) or []
+    ]
+
+    def latest(field: str) -> str | None:
+        return next((d[field] for d in details if d.get(field)), None)
+
+    return {
+        "cups": product.get("cups") or latest("cups"),
+        "end": latest("fin_contrato") or product.get("end"),
+    }
+
+
 def detail_total(
     data: dict[str, Any], supply_id: str, field: str, year: int | None = None
 ) -> float | None:

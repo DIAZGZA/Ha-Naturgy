@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -23,7 +23,14 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, FAMILIES
 from .coordinator import NaturgyConfigEntry, NaturgyCoordinator
-from .stats import detail_total, family_invoices, movement_supply, wallet_total, year_total
+from .stats import (
+    contract_info,
+    detail_total,
+    family_invoices,
+    movement_supply,
+    wallet_total,
+    year_total,
+)
 
 PARALLEL_UPDATES = 0
 MAX_ITEMS = 36
@@ -98,6 +105,22 @@ def _consumption_attributes(
     return {"mes": series[-1]["date"][:7] if series else None, "meses": series}
 
 
+def _contract_end(data: dict[str, Any], supply: str, family: str) -> date | None:
+    end = contract_info(data, supply, family)["end"]
+    return date.fromisoformat(end) if end else None
+
+
+def _contract_attributes(
+    data: dict[str, Any], supply: str, family: str
+) -> dict[str, Any]:
+    # "servicio" y "vivienda" los usa la automatización de aviso.
+    return {
+        "cups": contract_info(data, supply, family)["cups"],
+        "servicio": family.capitalize(),
+        "vivienda": next((s["name"] for s in data["viviendas"] if s["id"] == supply), None),
+    }
+
+
 def _movement_attributes(
     data: dict[str, Any], supply: str = "", family: str = ""
 ) -> dict[str, Any]:
@@ -150,6 +173,12 @@ FAMILY_SENSORS = (
         value=lambda d, s, f: next((m["total"] for m in _series(d, s, f)[-1:]), None),
         attributes=_consumption_attributes,
         **ENERGY,
+    ),
+    NaturgySensorDescription(
+        key="contract_end",
+        device_class=SensorDeviceClass.DATE,
+        value=_contract_end,
+        attributes=_contract_attributes,
     ),
 )
 

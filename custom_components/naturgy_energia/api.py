@@ -397,6 +397,7 @@ def _parse_product(raw: dict[str, Any], ref: str | None) -> dict[str, Any]:
         "family": family.lower() if family else None,
         "active": _bool(active) if active is not None else status in ACTIVE_STATUSES,
         "cups": _text(tech.get("cups")),
+        "end": iso_date(raw.get("endDate")),
         "account": ref,
     }
 

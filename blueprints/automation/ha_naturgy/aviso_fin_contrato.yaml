@@ -1,0 +1,98 @@
+blueprint:
+  name: "Ha-Naturgy: aviso de fin de contrato"
+  description: >-
+    Avisa una vez por contrato, dos meses antes de que termine. Vigila todos los
+    contratos de luz y gas de Ha-Naturgy, sin elegir sensores. Si Home Assistant
+    estaba apagado ese día, avisa en cuanto vuelve a funcionar.
+  domain: automation
+  author: DIAZGZA
+  source_url: https://github.com/DIAZGZA/Ha-Naturgy/blob/main/blueprints/automation/ha_naturgy/aviso_fin_contrato.yaml
+  homeassistant:
+    min_version: 2026.10.0
+  input:
+    meses:
+      name: Meses de antelación
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 11
+          unit_of_measurement: meses
+    hora:
+      name: Hora del aviso
+      default: "10:00:00"
+      selector:
+        time:
+    moviles:
+      name: Móviles
+      description: Móviles con la aplicación de Home Assistant. El aviso sale siempre también en Home Assistant.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: mobile_app
+    acciones:
+      name: Otras acciones
+      description: "Opcional, por ejemplo Telegram o correo. Puedes usar las variables {{ titulo }} y {{ mensaje }}."
+      default: []
+      selector:
+        action:
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input hora
+
+variables:
+  meses: !input meses
+  moviles: !input moviles
+  # La última vez que avisó, para no repetir.
+  ultimo: "{{ this.attributes.last_triggered if this is defined and this.attributes.last_triggered else none }}"
+  contratos: >-
+    {% set ns = namespace(lista=[]) %}
+    {% set hoy = now().date() %}
+    {% set previo = as_datetime(ultimo) if ultimo else none %}
+    {% for id in integration_entities('naturgy_energia') if state_attr(id, 'servicio') %}
+      {% set fin = as_datetime(states(id), none) %}
+      {% if fin %}
+        {% set m = fin.year * 12 + fin.month - 1 - (meses | int) %}
+        {# Último día del mes del aviso, para casos como el 31 de abril #}
+        {% set siguiente = fin.replace(year=(m + 1) // 12, month=(m + 1) % 12 + 1, day=1) %}
+        {% set tope = (siguiente - timedelta(days=1)).day %}
+        {% set aviso = fin.replace(year=m // 12, month=m % 12 + 1, day=[fin.day, tope] | min).date() %}
+        {% if aviso <= hoy <= fin.date() and (not previo or as_local(previo).date() < aviso) %}
+          {% set ns.lista = ns.lista + [{
+            'texto': '📄 ' ~ state_attr(id, 'servicio') ~ ' de ' ~ state_attr(id, 'vivienda')
+              ~ '\n🔌 CUPS: ' ~ (state_attr(id, 'cups') or 'no disponible')
+              ~ '\n📅 Termina el ' ~ fin.strftime('%d/%m/%Y')
+              ~ '\n⏳ Días restantes: ' ~ (fin.date() - hoy).days}] %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {{ ns.lista }}
+  titulo: "⚠️ Fin de contrato de Naturgy"
+  mensaje: >-
+    {{ contratos | map(attribute='texto') | join('\n\n') ~ '\n\nRevisa el precio antes de que se renueve.' }}
+
+conditions:
+  - condition: template
+    value_template: "{{ contratos | count > 0 }}"
+
+actions:
+  - action: persistent_notification.create
+    data:
+      title: "{{ titulo }}"
+      message: "{{ mensaje }}"
+      notification_id: ha_naturgy_fin_contrato
+  - repeat:
+      for_each: "{{ moviles }}"
+      sequence:
+        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+          continue_on_error: true
+          data:
+            title: "{{ titulo }}"
+            message: "{{ mensaje }}"
+  - choose: []
+    default: !input acciones

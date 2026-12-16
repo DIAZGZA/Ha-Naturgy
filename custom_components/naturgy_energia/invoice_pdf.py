@@ -25,7 +25,7 @@ from pypdf import PdfReader
 from .api import _num, iso_date
 
 # Súbelo al cambiar los patrones, para que se vuelvan a leer los PDF guardados.
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 
 _N = r"(-?\s?[0-9][0-9.,]*)"
 _FLAGS = re.IGNORECASE | re.MULTILINE
@@ -45,6 +45,10 @@ PATTERNS = {
     "iee_pct": rf"Impuesto\s+electricidad\s+[0-9.,]+\s*€\s*x\s*{_N}\s*%",
 }
 _ISSUED = re.compile(r"Fecha\s+de\s+emisi[óo]n\s*:?\s*(\d\d/\d\d/\d{4})", re.IGNORECASE)
+_CUPS = re.compile(r"C[óo]digo\s+CUPS\s*:\s*(ES[0-9A-Z]{18,20})\b")
+_CONTRACT_END = re.compile(
+    r"Fecha\s+final\s+de(?:l)?\s+contrato\s*:\s*(\d\d/\d\d/\d{4})", re.IGNORECASE
+)
 _PERIOD = re.compile(
     r"Per[íi]odo\s+(?:electricidad|gas)\s+del\s+(\S{10})\s+al\s+(\S{10})", re.IGNORECASE
 )
@@ -81,6 +85,10 @@ def parse_text(text: str) -> dict[str, Any]:
         None if compensated is None else round(compensated + (values["carga_bateria"] or 0), 2)
     )
 
+    cups = _CUPS.search(text)
+    values["cups"] = cups.group(1) if cups else None
+    contract_end = _CONTRACT_END.search(text)
+    values["fin_contrato"] = iso_date(contract_end.group(1)) if contract_end else None
     issued = _ISSUED.search(text)
     values["emision"] = iso_date(issued.group(1)) if issued else None
     period = _PERIOD.search(text)

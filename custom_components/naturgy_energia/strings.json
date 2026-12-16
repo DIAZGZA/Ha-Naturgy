@@ -135,6 +135,12 @@
       },
       "servicios_iva_year": {
         "name": "Boiler maintenance with VAT this year"
+      },
+      "contract_end_luz": {
+        "name": "Electricity contract end"
+      },
+      "contract_end_gas": {
+        "name": "Gas contract end"
       }
     }
   },

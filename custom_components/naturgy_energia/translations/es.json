@@ -135,6 +135,12 @@
       },
       "servicios_iva_year": {
         "name": "Mantenimiento de la caldera con IVA este año"
+      },
+      "contract_end_luz": {
+        "name": "Fin del contrato de luz"
+      },
+      "contract_end_gas": {
+        "name": "Fin del contrato de gas"
       }
     }
   },

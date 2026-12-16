@@ -66,6 +66,18 @@ h3 { margin: 0 0 10px; font-size: .95rem; font-weight: 600; }
 .home .r span:first-child { color: var(--n-ink2); display: flex; gap: 6px; align-items: center; }
 .home ha-icon { --mdc-icon-size: 16px; }
 
+.home .c { color: var(--n-ink2); font-size: .76rem; margin: 2px 0 0 22px; line-height: 1.45; overflow-wrap: anywhere; }
+.contracts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.contract { border: 1px solid var(--n-line); border-radius: 14px; padding: 14px; }
+.contract b { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.contract ha-icon { --mdc-icon-size: 18px; color: var(--n-ink2); }
+.contract dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 10px 0 0; font-size: .86rem; align-items: center; }
+.contract dt { color: var(--n-ink2); }
+.contract dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.contract .copy { padding: 2px; margin-left: 4px; border-radius: 6px; vertical-align: middle; }
+.contract .copy:hover { background: var(--n-soft); }
+.contract .warn { margin-top: 10px; }
+
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; font-size: .8rem; color: var(--n-ink2); }
 .legend span { display: flex; align-items: center; gap: 6px; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; }
@@ -274,6 +286,17 @@ class HaNaturgyCard extends HTMLElement {
     return iso ? iso.slice(0, 10).split("-").reverse().join("/") : "–";
   }
 
+  /** CUPS y fin de contrato de un servicio. */
+  _contract(home, family) {
+    const state = home.s[`contract_end_${family}`]?.state;
+    const end = /^\d{4}-\d\d-\d\d$/.test(state?.state || "") ? state.state : null;
+    return {
+      cups: state?.attributes.cups || null,
+      end,
+      days: end ? Math.round((new Date(`${end}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 864e5) : null,
+    };
+  }
+
   _inYear(iso) {
     return this._year === "todo" || Boolean(iso?.startsWith(this._year));
   }
@@ -441,9 +464,13 @@ class HaNaturgyCard extends HTMLElement {
             h("b", {}, x.name),
             x.families.map((f) => {
               const last = x.s[`last_invoice_${f}`];
-              return h("div", { class: "r" },
-                h("span", {}, icon(FAMILY[f][1]), `${FAMILY[f][0]}, ${this._date(last.state.attributes.fecha)}`),
-                h("span", {}, this._format(this._num(last), "€")));
+              const { cups, end } = this._contract(x, f);
+              return [
+                h("div", { class: "r" },
+                  h("span", {}, icon(FAMILY[f][1]), `${FAMILY[f][0]}, ${this._date(last.state.attributes.fecha)}`),
+                  h("span", {}, this._format(this._num(last), "€"))),
+                h("div", { class: "c" }, `CUPS ${cups || "–"}`, h("br"), `Fin de contrato: ${this._date(end)}`),
+              ];
             }),
             h("div", { class: "r" },
               h("span", {}, icon("mdi:sigma"), `Total, ${this._period}`),
@@ -466,6 +493,7 @@ class HaNaturgyCard extends HTMLElement {
         this._tile("Pagado con el monedero", this._format(sum(rows, "uso_bateria"), "€"), this._period, "mdi:hand-coin"),
         boiler !== null && this._tile("Mantenimiento de la caldera", this._format(boiler, "€"), "IVA incluido", "mdi:wrench"),
         solar && this._tile("Aportado a la red", this._format(sum(rows, "valoracion"), "€"), this._format(sum(rows, "excedentes_kwh"), "kWh"), "mdi:solar-power")),
+      this._contracts(home),
       solar && this._chart("Qué pasó con tus excedentes, por {mes} de consumo", [
         { name: "Compensado en la factura", color: "var(--n-1)", points: rows.map((r) => [r.hasta || r.fecha, r.compensacion]) },
         { name: "Cargado en el monedero", color: "var(--n-2)", points: rows.map((r) => [r.hasta || r.fecha, r.carga_bateria]) },
@@ -474,6 +502,33 @@ class HaNaturgyCard extends HTMLElement {
         this._chart(`Consumo de ${f}, por {mes}`, [{ name: FAMILY[f][0], color: color(f), points: usage(f).map((m) => [m.date, m.total]) }], "kWh")),
       this._invoices(rows),
     ];
+  }
+
+  _contracts(home) {
+    return h("div", {}, h("h3", {}, home.families.length > 1 ? "Contratos" : "Contrato"),
+      h("div", { class: "contracts" }, home.families.map((f) => {
+        const { cups, end, days } = this._contract(home, f);
+        const left = days === null ? "" : days < 0 ? " (vencido)" : days === 0 ? " (hoy)" : ` (${days === 1 ? "queda 1 día" : `quedan ${days} días`})`;
+        return h("div", { class: "contract" },
+          h("b", {}, icon(FAMILY[f][1]), FAMILY[f][0]),
+          h("dl", {},
+            h("dt", {}, "CUPS"),
+            h("dd", {}, cups || "–", cups && h("button", { class: "copy", title: "Copiar el CUPS", "aria-label": `Copiar el CUPS de ${f}`, onclick: () => this._copy(cups) }, icon("mdi:content-copy"))),
+            h("dt", {}, "Fin de contrato"),
+            h("dd", {}, this._date(end) + left)),
+          days !== null && days <= 60 &&
+            h("div", { class: "warn" }, icon("mdi:calendar-alert"), h("span", {}, days < 0 ? "El contrato ha vencido. Revisa tus condiciones con Naturgy." : "El contrato termina pronto. Es buen momento para revisar el precio.")));
+      })));
+  }
+
+  async _copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      this._toast("CUPS copiado");
+    } catch {
+      // Sin HTTPS, el navegador no permite usar el portapapeles.
+      this._toast(text);
+    }
   }
 
   _invoices(rows) {

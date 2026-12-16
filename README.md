@@ -19,11 +19,19 @@
 
 ![Tarjeta de Ha-Naturgy, con datos inventados](docs/tarjeta.png)
 
+<details>
+<summary>Más pantallas (datos inventados)</summary>
+
+![Vivienda con sus contratos, consumo y facturas](docs/vivienda.png)
+![Amortización](docs/amortizacion.png)
+</details>
+
 ## 📊 Qué muestra
 
 | | Datos |
 |---|---|
 | 🏠 **Cada vivienda** | Facturas, consumo mensual de luz y gas, y lo pagado con el monedero |
+| 📄 **Cada contrato** | CUPS y fecha de fin, con aviso cuando quedan 60 días o menos |
 | ☀️ **Con placas** | Excedentes vertidos, su valoración, la parte compensada y la cargada en el monedero |
 | 🔧 **Con caldera** | Cuota de mantenimiento («Servicios»), separada de la energía |
 | 🐷 **Monedero** | Saldo, total abonado, descontado y caducado, y movimientos |
@@ -58,6 +66,17 @@ autoconsumo: sensor.xxx    # kWh solares consumidos en casa desde el inicio
 ```
 
 El selector de año filtra por la **fecha de emisión** de la factura. El botón 📄 de cada fila abre el PDF guardado.
+
+## 🔔 Aviso de fin de contrato
+
+Avisa **dos meses antes** de que termine cada contrato, una sola vez, en Home Assistant y en los móviles que elijas. Vigila solo todos tus contratos.
+
+<a href="https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDIAZGZA%2FHa-Naturgy%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fha_naturgy%2Faviso_fin_contrato.yaml"><img src="https://my.home-assistant.io/badges/blueprint_import.svg" alt="Importar la automatización"></a>
+
+1. Pulsa el botón e importa el blueprint.
+2. Pulsa **Crear automatización**, elige tus móviles y guarda.
+
+Si tienes dos servidores con la misma cuenta, créala solo en uno para no recibir el aviso dos veces.
 
 ## 📁 Dónde se guardan las facturas
 
@@ -95,6 +114,7 @@ Una vez al día, o con el botón de la tarjeta. Si Naturgy falla, se mantienen l
 
 - La integración solo lee: no cambia nada en tu contrato.
 - La contraseña se envía únicamente a `api.naturgy.com`. Home Assistant la guarda sin cifrar en su configuración, como la del resto de integraciones, y también va en las copias de seguridad.
+- El CUPS y la fecha de fin de contrato se ven en la tarjeta: tenlo en cuenta si compartes una captura.
 - Los PDF solo se abren con la sesión iniciada. Cualquier usuario de tu Home Assistant puede ver los de la tarjeta.
 - El archivo de **diagnóstico** no incluye DNI, direcciones, CUPS, contratos ni importes.
 
