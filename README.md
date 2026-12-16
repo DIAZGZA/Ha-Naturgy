@@ -131,9 +131,10 @@ Los botones abren el Home Assistant que tengas guardado en [My Home Assistant](h
 ### 1️⃣ En el servidor
 
 1. Instala y configura **Ha-Naturgy** ([pasos](#-instalación)). En **Configurar → Viviendas**, marca **todas las viviendas**, también la del cliente: solo se envían los PDF guardados aquí.
-2. Descarga **Ha-Naturgy Red** desde HACS y reinicia.
-3. Añade **Naturgy Red** y elige **Enviar**.
-4. Copia el **código de enlace** y la **dirección**, y pulsa **Enviar**.
+2. Si tienes placas, rellena **Configurar → Amortización de las placas**. Solo se hace aquí.
+3. Descarga **Ha-Naturgy Red** desde HACS y reinicia.
+4. Añade **Naturgy Red** y elige **Enviar**.
+5. Copia el **código de enlace** y la **dirección**, y pulsa **Enviar**.
 
 <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=naturgy_red"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Añadir Naturgy Red"></a>
 
@@ -145,6 +146,8 @@ Los botones abren el Home Assistant que tengas guardado en [My Home Assistant](h
 4. Elige cómo llega al servidor: **Nabu Casa**, **dominio propio** (con su puerto) o **VPN**.
 5. Pega la dirección y el código, marca su vivienda y ponle nombre.
 6. En tu panel, **Editar → Añadir tarjeta → Ha-Naturgy Red**.
+
+Los datos de **amortización** llegan solos del servidor: no hay que volver a escribirlos.
 
 <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=naturgy_red"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Añadir Naturgy Red"></a>
 
