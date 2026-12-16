@@ -36,7 +36,17 @@ from .api import (
     NaturgyUnavailableError,
     normalize_user,
 )
-from .const import CONF_HOMES, CONF_NAMES, DOMAIN, FAMILIES, MAX_NAMES
+from .const import (
+    CONF_FREQUENCY,
+    CONF_HOMES,
+    CONF_NAMES,
+    DEFAULT_FREQUENCY,
+    DOMAIN,
+    FAMILIES,
+    FREQUENCIES,
+    MAX_NAMES,
+)
+from .secret import async_encrypt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,8 +59,12 @@ USER_SCHEMA = vol.Schema(
 REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD})
 
 
-def homes_schema(supplies: list[dict[str, Any]], chosen: list[str] | None) -> vol.Schema:
-    """Viviendas con sus servicios, todas marcadas al principio, y sus nombres."""
+def homes_schema(
+    supplies: list[dict[str, Any]],
+    chosen: list[str] | None = None,
+    frequency: str = DEFAULT_FREQUENCY,
+) -> vol.Schema:
+    """Viviendas con sus servicios, sus nombres y cada cuánto se consultan."""
     options = []
     for supply in supplies:
         families = {p["family"] for p in supply["products"] if p["active"]}
@@ -62,7 +76,16 @@ def homes_schema(supplies: list[dict[str, Any]], chosen: list[str] | None) -> vo
     selector = SelectSelector(
         SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
     )
-    fields: dict[Any, Any] = {vol.Required(CONF_HOMES, default=default): selector}
+    fields: dict[Any, Any] = {
+        vol.Required(CONF_HOMES, default=default): selector,
+        vol.Required(CONF_FREQUENCY, default=frequency): SelectSelector(
+            SelectSelectorConfig(
+                options=list(FREQUENCIES),
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key=CONF_FREQUENCY,
+            )
+        ),
+    }
     for number, supply in enumerate(supplies[:MAX_NAMES], 1):
         key = vol.Optional(
             f"name_{number}", description={"suggested_value": supply["name"]}
@@ -80,13 +103,17 @@ def homes_options(
         for number, supply in enumerate(supplies[:MAX_NAMES], 1)
         if (name := user_input.get(f"name_{number}", "").strip())
     }
-    return {CONF_HOMES: user_input[CONF_HOMES], CONF_NAMES: names}
+    return {
+        CONF_HOMES: user_input[CONF_HOMES],
+        CONF_FREQUENCY: user_input[CONF_FREQUENCY],
+        CONF_NAMES: names,
+    }
 
 
 class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
     """Alta de una cuenta y renovación de la contraseña."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         """Datos que pasan de una pantalla a la siguiente."""
@@ -128,7 +155,9 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
             if not errors:
                 self._data = {
                     CONF_USERNAME: username,
-                    CONF_PASSWORD: user_input[CONF_PASSWORD],
+                    CONF_PASSWORD: await async_encrypt(
+                        self.hass, user_input[CONF_PASSWORD]
+                    ),
                 }
                 return await self.async_step_homes()
         suggested = {CONF_USERNAME: user_input[CONF_USERNAME]} if user_input else None
@@ -149,7 +178,7 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
                 options=homes_options(self._supplies, user_input),
             )
         return self.async_show_form(
-            step_id="homes", data_schema=homes_schema(self._supplies, None)
+            step_id="homes", data_schema=homes_schema(self._supplies)
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -167,7 +196,10 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
             errors = await self._check(entry.data[CONF_USERNAME], password)
             if not errors:
                 return self.async_update_reload_and_abort(
-                    entry, data_updates={CONF_PASSWORD: password}
+                    entry,
+                    data_updates={
+                        CONF_PASSWORD: await async_encrypt(self.hass, password)
+                    },
                 )
         return self.async_show_form(
             step_id="reauth_confirm", data_schema=REAUTH_SCHEMA, errors=errors
@@ -196,6 +228,8 @@ class NaturgyOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(
             step_id="init",
             data_schema=homes_schema(
-                supplies, self.config_entry.options.get(CONF_HOMES)
+                supplies,
+                self.config_entry.options.get(CONF_HOMES),
+                self.config_entry.options.get(CONF_FREQUENCY, DEFAULT_FREQUENCY),
             ),
         )

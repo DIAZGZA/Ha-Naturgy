@@ -33,7 +33,8 @@ from .stats import (
 )
 
 PARALLEL_UPDATES = 0
-MAX_ITEMS = 36
+# Filas que recibe la tarjeta. El histórico completo está en la base de datos.
+MAX_ITEMS = 240
 DETAIL_FIELDS = (
     "consumo_kwh",
     "precio_kwh",
@@ -236,7 +237,10 @@ ACCOUNT_SENSORS = (
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
         value=lambda d, s, f: datetime.fromisoformat(d["updated"]),
-        attributes=lambda d, s, f: {"problemas": d["problemas"]},
+        attributes=lambda d, s, f: {
+            "problemas": d["problemas"],
+            "facturas_por_descargar": d.get("pendientes", 0),
+        },
     ),
 )
 

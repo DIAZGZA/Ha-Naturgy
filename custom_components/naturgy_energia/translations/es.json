@@ -23,7 +23,8 @@
           "name_3": "Nombre de la vivienda 3",
           "name_4": "Nombre de la vivienda 4",
           "name_5": "Nombre de la vivienda 5",
-          "name_6": "Nombre de la vivienda 6"
+          "name_6": "Nombre de la vivienda 6",
+          "frequency": "Cada cuánto consultar Naturgy"
         },
         "data_description": {
           "homes": "Si tienes un Home Assistant en cada casa, marca solo la suya",
@@ -60,7 +61,8 @@
           "name_3": "Nombre de la vivienda 3",
           "name_4": "Nombre de la vivienda 4",
           "name_5": "Nombre de la vivienda 5",
-          "name_6": "Nombre de la vivienda 6"
+          "name_6": "Nombre de la vivienda 6",
+          "frequency": "Cada cuánto consultar Naturgy"
         },
         "data_description": {
           "homes": "Se aplica en la siguiente lectura. Las facturas ya guardadas no se borran",
@@ -153,6 +155,15 @@
     },
     "too_soon": {
       "message": "Espera {minutes} minutos entre consultas para que Naturgy no bloquee la cuenta"
+    }
+  },
+  "selector": {
+    "frequency": {
+      "options": {
+        "monthly": "Una vez al mes (cada 30 días)",
+        "weekly": "Una vez a la semana",
+        "daily": "Una vez al día"
+      }
     }
   }
 }

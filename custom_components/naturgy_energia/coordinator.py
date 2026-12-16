@@ -1,4 +1,4 @@
-"""Lectura diaria de Naturgy, con los últimos datos guardados en disco."""
+"""Lectura periódica de Naturgy, con los datos guardados en disco."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from io import BytesIO
 import logging
 from pathlib import Path
 import re
+import sqlite3
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -20,20 +21,33 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util, slugify
 
 from .api import NaturgyAuthError, NaturgyBlockedError, NaturgyClient, NaturgyError
+from .archive import (
+    Archive,
+    merge_invoices,
+    merge_movements,
+    merge_series,
+    merge_supplies,
+)
 from .const import (
+    CONF_FREQUENCY,
     CONF_HOMES,
     CONF_NAMES,
+    DATABASE,
+    DEFAULT_FREQUENCY,
     DOMAIN,
     FAMILIES,
+    FOLLOW_UP_INTERVAL,
+    FREQUENCIES,
+    MAX_DELAY,
+    MAX_FOLLOW_UPS,
     MAX_PDFS_PER_REFRESH,
-    MAX_STALE,
     MIN_MANUAL_INTERVAL,
     PDF_FOLDER,
     RETRY_INTERVAL,
     STORAGE_VERSION,
-    UPDATE_INTERVAL,
 )
 from .invoice_pdf import PARSER_VERSION, parse_file
+from .secret import async_decrypt
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,14 +60,19 @@ def data_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 
 class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
-    """Consulta Naturgy una vez al día."""
+    """Consulta Naturgy una vez al mes, o con la frecuencia elegida."""
 
     config_entry: NaturgyConfigEntry
 
     def __init__(self, hass: HomeAssistant, entry: NaturgyConfigEntry) -> None:
         """Prepara el coordinador."""
+        days = FREQUENCIES[entry.options.get(CONF_FREQUENCY, DEFAULT_FREQUENCY)]
+        self._frequency = timedelta(days=days)
         super().__init__(
-            hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL
+            hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=self._frequency
+        )
+        self._archive = Archive(
+            Path(hass.config.path(PDF_FOLDER)) / DATABASE, entry.unique_id or entry.entry_id
         )
         self._store = data_store(hass, entry.entry_id)
         # Cliente propio: el compartido de Home Assistant mezclaría las cookies.
@@ -66,6 +85,10 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         self.data = await self._store.async_load()
         if self.data:
             self._apply_names(self.data["viviendas"])
+            try:
+                await self.hass.async_add_executor_job(self._archive.create, self.data)
+            except (sqlite3.Error, OSError) as err:
+                _LOGGER.error("No se pudo crear la base de datos: %s", err)
 
     def _apply_names(self, supplies: list[dict[str, Any]]) -> None:
         names = self.config_entry.options.get(CONF_NAMES, {})
@@ -74,8 +97,28 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
 
     @property
     def is_fresh(self) -> bool:
-        """Si los datos guardados son de hoy."""
-        return bool(self.data) and self._age() < UPDATE_INTERVAL * 0.9
+        """Si todavía no toca consultar."""
+        return bool(self.data) and self._age() < self._interval(self.data) * 0.95
+
+    def _interval(self, data: dict[str, Any]) -> timedelta:
+        """Tiempo hasta la lectura siguiente."""
+        unfinished = data.get("pendientes") or data["problemas"]
+        if unfinished and data.get("repasos", 0) < MAX_FOLLOW_UPS:
+            return min(FOLLOW_UP_INTERVAL, self._frequency)
+        return self._frequency
+
+    def _follow_ups(self, pending: int, problems: dict[str, str]) -> int:
+        """Lecturas seguidas sin avanzar. Vuelve a cero al empezar otro periodo."""
+        previous = self.data or {}
+        count = previous.get("repasos", 0)
+        if (
+            not (pending or problems)
+            or not (previous.get("pendientes") or previous.get("problemas"))
+            or pending < previous.get("pendientes", 0)
+            or count >= MAX_FOLLOW_UPS
+        ):
+            return 0
+        return count + 1
 
     async def async_force_refresh(self) -> None:
         """Consulta ahora, aunque los datos sean recientes."""
@@ -97,7 +140,7 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
     async def _async_update_data(self) -> dict[str, Any]:
         force, self._force = self._force, False
         if self.is_fresh and not force:
-            self.update_interval = UPDATE_INTERVAL - self._age()
+            self.update_interval = self._interval(self.data) - self._age()
             return self.data
 
         self._last_attempt = dt_util.utcnow()
@@ -105,13 +148,12 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             data = await self._fetch()
         except NaturgyAuthError as err:
             _LOGGER.warning("Naturgy no acepta la entrada: %s", err)
-            self.update_interval = UPDATE_INTERVAL
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from err
         except NaturgyError as err:
             self.update_interval = RETRY_INTERVAL
-            if self.data and self._age() < MAX_STALE:
+            if self.data and self._age() < self._interval(self.data) + MAX_DELAY:
                 _LOGGER.warning("Sin actualizar, se mantienen los últimos datos: %s", err)
                 return self.data
             raise UpdateFailed(
@@ -120,15 +162,26 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
-        self.update_interval = UPDATE_INTERVAL
+        self.update_interval = self._interval(data)
         await self._store.async_save(data)
         return data
 
     async def _fetch(self) -> dict[str, Any]:
         entry = self.config_entry
+        password = await async_decrypt(self.hass, entry.data[CONF_PASSWORD])
+        if password is None:
+            raise NaturgyAuthError("falta la clave que descifra la contraseña")
         client = NaturgyClient(self._http)
         previous = self.data or {}
         problems: dict[str, str] = {}
+        saved = await self._load_archive(problems)
+        old = saved or {
+            "viviendas": previous.get("viviendas", []),
+            "facturas": previous.get("facturas") or [],
+            "detalle": {},
+            "consumo": previous.get("consumo", {}),
+            "movimientos": previous.get("movimientos") or [],
+        }
 
         async def section(name: str, call: Awaitable[Any], before: Any) -> Any:
             """Lee un apartado. Si solo falla ese, conserva el valor anterior."""
@@ -146,17 +199,17 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                 problems[name] = str(err)
                 return before
 
-        await client.login(entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
+        await client.login(entry.data[CONF_USERNAME], password)
         try:
-            supplies = await client.supplies()
+            current = await client.supplies()
+            available = await section("facturas", client.invoices(current), None)
+            supplies = merge_supplies(old["viviendas"], current)
             self._apply_names(supplies)
-            invoices = await section(
-                "facturas", client.invoices(supplies), previous.get("facturas")
-            )
+            invoices = merge_invoices(old["facturas"], available)
             today = dt_util.now().date()
             start = today.replace(year=today.year - 1, day=1)
-            consumption: dict[str, list[dict[str, Any]] | None] = {}
-            for supply in supplies:
+            consumption: dict[str, list[dict[str, Any]] | None] = dict(old["consumo"])
+            for supply in current:
                 for product in supply["products"]:
                     if (
                         product["active"]
@@ -165,22 +218,29 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                         and product["cups"]
                     ):
                         key = f"{supply['id']}_{product['family']}"
-                        consumption[key] = await section(
+                        series = await section(
                             f"consumo_{product['family']}",
                             client.consumption(product, start, today),
-                            previous.get("consumo", {}).get(key),
+                            None,
                         )
+                        consumption[key] = merge_series(consumption.get(key) or [], series)
             battery = await section("monedero", client.battery(), previous.get("monedero"))
-            movements = await section(
-                "movimientos", client.battery_movements(), previous.get("movimientos")
+            movements = merge_movements(
+                old["movimientos"],
+                await section("movimientos", client.battery_movements(), None),
             )
-            details, files = await self._read_pdfs(
-                client, supplies, invoices or [], previous.get("detalle", {}), problems
+            details, files, pending = await self._read_pdfs(
+                client,
+                supplies,
+                invoices or [],
+                {f["id"] for f in available or []},
+                {**old["detalle"], **previous.get("detalle", {})},
+                problems,
             )
         finally:
             await client.logout()
 
-        return {
+        data = {
             "updated": dt_util.utcnow().isoformat(),
             "viviendas": supplies,
             "facturas": invoices,
@@ -191,21 +251,41 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             "monedero": battery,
             "movimientos": movements,
             "problemas": problems,
+            "pendientes": pending,
             "formas": client.shapes,
         }
+        if saved is not None:
+            try:
+                await self.hass.async_add_executor_job(self._archive.save, data)
+            except (sqlite3.Error, OSError) as err:
+                _LOGGER.error("No se pudo guardar en la base de datos: %s", err)
+                problems["base_datos"] = str(err)
+        data["repasos"] = self._follow_ups(pending, problems)
+        return data
+
+    async def _load_archive(self, problems: dict[str, str]) -> dict[str, Any] | None:
+        """Histórico guardado. Si no se puede leer, None, y no se escribe encima."""
+        try:
+            return await self.hass.async_add_executor_job(self._archive.load)
+        except (sqlite3.Error, OSError, ValueError) as err:
+            _LOGGER.error("No se pudo leer la base de datos: %s", err)
+            problems["base_datos"] = str(err)
+            return None
 
     async def _read_pdfs(
         self,
         client: NaturgyClient,
         supplies: list[dict[str, Any]],
         invoices: list[dict[str, Any]],
+        available: set[str],
         previous: dict[str, dict[str, Any]],
         problems: dict[str, str],
-    ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, str], int]:
         """Lee el desglose de todas las facturas y guarda las de las viviendas elegidas.
 
         Las demás se leen en memoria, para que los totales sean los de toda la cuenta.
-        Se descargan unas pocas cada vez. Devuelve el desglose y los archivos guardados.
+        Se descargan unas pocas cada vez, y solo las que Naturgy aún muestra. Devuelve
+        el desglose, los archivos guardados y cuántas quedan por descargar.
         """
         names = {s["id"]: s["name"] for s in supplies}
         chosen = self.config_entry.options.get(CONF_HOMES, list(names))
@@ -232,11 +312,13 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             i
             for i in invoices
             if i["pdf"]
+            and i["id"] in available
             and (
                 i["id"] in missing
                 or details.get(i["id"], {}).get("version") != PARSER_VERSION
             )
         ]
+        read = failed = 0
         for invoice in pending[:MAX_PDFS_PER_REFRESH]:
             try:
                 content = await client.invoice_pdf(invoice["pdf"])
@@ -244,18 +326,22 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                     _process, content, paths.get(invoice["id"])
                 )
                 missing.discard(invoice["id"])
+                read += 1
             except (NaturgyError, OSError) as err:
                 # Los PDF son un extra: si fallan, los datos leídos siguen valiendo.
                 reason = str(err) if isinstance(err, NaturgyError) else type(err).__name__
                 _LOGGER.warning("No se pudo leer una factura en PDF: %s", reason)
                 problems["pdf"] = reason
-                break
+                failed += 1
+                # Una factura suelta puede fallar sin impedir que se lean las demás.
+                if failed >= 3 or isinstance(err, (NaturgyAuthError, NaturgyBlockedError)):
+                    break
         files = {
             key: path.relative_to(root).as_posix()
             for key, path in paths.items()
             if key not in missing
         }
-        return details, files
+        return details, files, len(pending) - read
 
 
 def _read_saved(

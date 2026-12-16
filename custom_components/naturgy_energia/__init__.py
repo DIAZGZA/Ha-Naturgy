@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from homeassistant.const import Platform
+from homeassistant.const import CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -10,6 +10,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN
 from .coordinator import NaturgyConfigEntry, NaturgyCoordinator, data_store
 from .frontend import async_register_frontend
+from .secret import async_encrypt, key_store
 
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -19,6 +20,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Publica la tarjeta y el acceso a los PDF."""
     await async_register_frontend(hass)
     return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> bool:
+    """Cifra la contraseña de las cuentas dadas de alta antes de la versión 0.3."""
+    if entry.version == 1:
+        password = await async_encrypt(hass, entry.data[CONF_PASSWORD])
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PASSWORD: password}, version=2
+        )
+    return entry.version == 2
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> bool:
@@ -46,5 +57,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> None:
-    """Borra los datos guardados. Los PDF se conservan."""
+    """Borra la cuenta. Los PDF y la base de datos se conservan."""
     await data_store(hass, entry.entry_id).async_remove()
+    if not hass.config_entries.async_entries(DOMAIN):
+        await key_store(hass).async_remove()

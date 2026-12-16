@@ -27,6 +27,7 @@ async def async_get_config_entry_diagnostics(
     return result | {
         "actualizado": data["updated"],
         "problemas": data["problemas"],
+        "facturas_por_descargar": data.get("pendientes", 0),
         "viviendas": {
             homes[s["id"]]: [
                 {"servicio": p["family"], "activo": p["active"], "tiene_cups": bool(p["cups"])}

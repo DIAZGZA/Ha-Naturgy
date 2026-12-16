@@ -4,6 +4,7 @@ import base64
 from datetime import timedelta
 import json
 from pathlib import Path
+import sqlite3
 from unittest.mock import patch
 
 import httpx
@@ -20,6 +21,7 @@ from custom_components.naturgy_energia.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 from custom_components.naturgy_energia.invoice_pdf import parse_text
+from custom_components.naturgy_energia.secret import async_decrypt, key_store
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -103,7 +105,8 @@ class FakeNaturgy:
         self.calls.append(path)
         assert str(request.url).startswith(api.BASE_URL)
         if path in self.override:
-            return self.override[path]
+            answer = self.override[path]
+            return answer(request) if callable(answer) else answer
         if path == "authentication":
             if json.loads(request.content)["password"] != self.password:
                 return httpx.Response(200, json={"result": {"codResult": "PS04"}})
@@ -376,7 +379,7 @@ async def test_restart_uses_saved_data(hass, naturgy):
     await hass.async_block_till_done(wait_background_tasks=True)
     assert naturgy.calls == []
     assert float(value(hass, entry, "wallet_balance").state) == 33.4
-    assert entry.runtime_data.update_interval > timedelta(hours=23)
+    assert entry.runtime_data.update_interval > timedelta(days=29)
 
 
 async def test_section_failure_is_unknown_not_zero(hass, naturgy):
@@ -395,7 +398,7 @@ async def test_outage_keeps_data_then_expires(hass, naturgy, freezer):
     freezer.tick(timedelta(days=1))
     await press(hass, entry)
     assert float(value(hass, entry, "wallet_balance").state) == 33.4
-    freezer.tick(timedelta(days=7))
+    freezer.tick(timedelta(days=37))
     await press(hass, entry)
     assert value(hass, entry, "wallet_balance").state == "unavailable"
 
@@ -447,13 +450,16 @@ async def test_config_and_options_flow(hass, naturgy):
     assert result["step_id"] == "homes"
     assert naturgy.calls[-1] == "logout"
     schema = result["data_schema"]
-    assert schema({}) == {"homes": ["S1", "S2"]}
+    assert schema({}) == {"homes": ["S1", "S2"], "frequency": "monthly"}
     result = await flow.async_configure(
         result["flow_id"], {"homes": ["S2"], "name_2": " La Casita "}
     )
     assert result["type"] == "create_entry"
-    assert result["options"] == {"homes": ["S2"], "names": {"S2": "La Casita"}}
-    assert result["data"] == CREDENTIALS
+    assert result["options"] == {
+        "homes": ["S2"], "frequency": "monthly", "names": {"S2": "La Casita"}
+    }
+    assert result["data"]["password"] != "secreta"
+    assert await async_decrypt(hass, result["data"]["password"]) == "secreta"
     await hass.async_block_till_done(wait_background_tasks=True)
     entry = result["result"]
     assert "12345678" not in entry.unique_id + entry.title
@@ -466,10 +472,11 @@ async def test_config_and_options_flow(hass, naturgy):
 
     options = await hass.config_entries.options.async_init(entry.entry_id)
     await hass.config_entries.options.async_configure(
-        options["flow_id"], {"homes": []}
+        options["flow_id"], {"homes": [], "frequency": "weekly"}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert entry.options == {"homes": [], "names": {}}
+    assert entry.options == {"homes": [], "frequency": "weekly", "names": {}}
+    assert entry.runtime_data.update_interval <= timedelta(days=7)
 
 
 async def test_each_server_saves_only_its_home(hass, naturgy):
@@ -497,7 +504,7 @@ async def test_pdfs_are_not_downloaded_twice(hass, naturgy, freezer):
 
 async def test_no_home_selected_saves_nothing(hass, naturgy):
     entry = await setup(hass, options={"homes": []})
-    assert not naturgy.folder.exists()
+    assert not list(naturgy.folder.rglob("*.pdf"))
     assert float(value(hass, entry, "valoracion_year", "S2").state) == 18
 
 
@@ -536,6 +543,143 @@ async def test_remove_deletes_saved_data(hass, naturgy):
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert await data_store(hass, entry.entry_id).async_load() is None
+
+
+async def test_password_is_encrypted(hass, naturgy, hass_storage):
+    """También la de una cuenta creada con una versión anterior."""
+    entry = await setup(hass)
+    assert entry.version == 2
+    assert "secreta" not in json.dumps(dict(entry.data))
+    assert "secreta" not in json.dumps(hass_storage["naturgy_energia_clave"])
+    # Sin la clave, pide la contraseña en vez de enviar algo erróneo a Naturgy.
+    await key_store(hass).async_remove()
+    naturgy.calls.clear()
+    with patch(
+        "custom_components.naturgy_energia.coordinator.MIN_MANUAL_INTERVAL", timedelta()
+    ):
+        await press(hass, entry)
+    await hass.async_block_till_done()
+    assert naturgy.calls == []
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+    result = await hass.config_entries.flow.async_configure(
+        flows[0]["flow_id"], {"password": "secreta"}
+    )
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert await async_decrypt(hass, entry.data["password"]) == "secreta"
+
+
+async def test_history_survives(hass, naturgy, freezer):
+    """Lo que Naturgy deja de mostrar, o una reinstalación, no borra el histórico."""
+    entry = await setup(hass, unique_id="cuenta")
+
+    def invoices(request):
+        first = request.url.params.get("contractAccountId") == "0001111111"
+        found = [invoice("F9", "luz", "11", 70)] if first else []
+        return httpx.Response(200, json={"InvoicesPDS": found})
+
+    naturgy.override = {
+        "invoices": invoices,
+        "consumptions": httpx.Response(200, json={"consumptionValues": [
+            {"date": f"{YEAR}-01-01", "valueTotal": 130},
+            {"date": f"{YEAR}-02-01", "valueTotal": 140}]}),
+        "historyBattery": httpx.Response(200, json={"totalPages": 1, "data": [
+            {"concept": "Excedentes", "quantity": 60, "vkont": "2222222",
+             "accounting_date": f"{YEAR}-01-05"}]}),
+    }
+    freezer.tick(timedelta(days=30))
+    await press(hass, entry)
+
+    def check(entry):
+        rows = value(hass, entry, "luz_last_invoice", "S1").attributes["facturas"]
+        assert sorted(r["importe"] for r in rows) == [50.5, 70]
+        months = value(hass, entry, "luz_last_consumption", "S1").attributes["meses"]
+        assert [m["total"] for m in months] == [100, 130, 140]
+        # El abono del 05/01 no se duplica, y el descuento antiguo se conserva.
+        assert float(value(hass, entry, "wallet_added_total").state) == 60
+        assert float(value(hass, entry, "wallet_discounted_total").state) == 6.6
+        solar = value(hass, entry, "valoracion_year", "S2")
+        assert solar.attributes["total_historico"] == 18
+
+    check(entry)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    check(await setup(hass, unique_id="cuenta"))
+    with sqlite3.connect(naturgy.folder / "naturgy_energia.db") as db:
+        assert db.execute("SELECT count(*) FROM facturas").fetchone() == (4,)
+        assert db.execute("SELECT saldo FROM saldos").fetchall() == [(33.4,), (33.4,)]
+        assert "secreta" not in "".join(db.iterdump())
+
+
+async def test_database_is_created_from_previous_data(hass, naturgy):
+    """Al actualizar desde una versión sin base de datos, sin esperar a otra lectura."""
+    entry = await setup(hass)
+    database = naturgy.folder / "naturgy_energia.db"
+    database.unlink()
+    naturgy.calls.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert naturgy.calls == []
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT count(*) FROM facturas").fetchone() == (3,)
+
+
+async def test_home_that_disappears_is_kept(hass, naturgy, freezer):
+    entry = await setup(hass)
+    naturgy.override["contractAccountsNew"] = httpx.Response(200, json={
+        "serviceAccountList": [{
+            "serviceAccountId": "S1", "supplyAddress": {"city": "TERUEL"},
+            "billingAccountList": [{"refNum": "0001111111", "products": [product("luz", "11")]}],
+        }]
+    })
+    freezer.tick(timedelta(days=30))
+    await press(hass, entry)
+    assert float(value(hass, entry, "luz_last_invoice", "S2").state) == 5
+    assert value(hass, entry, "luz_contract_end", "S2").attributes["cups"] == "ES0021"
+
+
+async def test_damaged_database_is_not_overwritten(hass, naturgy):
+    naturgy.folder.mkdir()
+    database = naturgy.folder / "naturgy_energia.db"
+    database.write_bytes(b"esto no es una base de datos" * 50)
+    before = database.read_bytes()
+    entry = await setup(hass)
+    assert database.read_bytes() == before
+    assert "base_datos" in entry.runtime_data.data["problemas"]
+    assert float(value(hass, entry, "luz_last_invoice", "S1").state) == 50.5
+
+
+async def test_monthly_but_finishes_history_first(hass, naturgy, freezer):
+    with patch("custom_components.naturgy_energia.coordinator.MAX_PDFS_PER_REFRESH", 2):
+        entry = await setup(hass)
+        coordinator = entry.runtime_data
+        assert coordinator.data["pendientes"] == 1
+        assert coordinator.update_interval == timedelta(days=1)
+        freezer.tick(timedelta(days=1))
+        await coordinator.async_refresh()
+    assert coordinator.data["pendientes"] == 0
+    assert coordinator.update_interval == timedelta(days=30)
+    # A mitad de mes no consulta. Al cumplirse, sí.
+    naturgy.calls.clear()
+    freezer.tick(timedelta(days=15))
+    await coordinator.async_refresh()
+    assert naturgy.calls == []
+    assert timedelta(days=14) < coordinator.update_interval <= timedelta(days=15)
+    freezer.tick(timedelta(days=15))
+    await coordinator.async_refresh()
+    assert naturgy.calls.count("authentication") == 1
+
+
+async def test_lasting_problem_does_not_ask_every_day(hass, naturgy, freezer):
+    naturgy.override["historyBattery"] = httpx.Response(403)
+    entry = await setup(hass)
+    days = []
+    for _ in range(6):
+        days.append(entry.runtime_data.update_interval.days)
+        freezer.tick(entry.runtime_data.update_interval)
+        await entry.runtime_data.async_refresh()
+    assert days == [1, 1, 1, 30, 1, 1]
 
 
 async def test_pdf_only_from_known_hosts():

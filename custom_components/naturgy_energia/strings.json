@@ -23,7 +23,8 @@
           "name_3": "Name of home 3",
           "name_4": "Name of home 4",
           "name_5": "Name of home 5",
-          "name_6": "Name of home 6"
+          "name_6": "Name of home 6",
+          "frequency": "How often to check Naturgy"
         },
         "data_description": {
           "homes": "If you have one Home Assistant per home, select only its own",
@@ -60,7 +61,8 @@
           "name_3": "Name of home 3",
           "name_4": "Name of home 4",
           "name_5": "Name of home 5",
-          "name_6": "Name of home 6"
+          "name_6": "Name of home 6",
+          "frequency": "How often to check Naturgy"
         },
         "data_description": {
           "homes": "Applied on the next reading. Invoices that are already saved are not deleted",
@@ -153,6 +155,15 @@
     },
     "too_soon": {
       "message": "Wait {minutes} minutes between readings so that Naturgy does not lock the account"
+    }
+  },
+  "selector": {
+    "frequency": {
+      "options": {
+        "monthly": "Once a month (every 30 days)",
+        "weekly": "Once a week",
+        "daily": "Once a day"
+      }
     }
   }
 }
