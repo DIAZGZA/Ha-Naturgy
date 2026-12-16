@@ -2,6 +2,7 @@
   "domain": "naturgy_energia",
   "name": "Naturgy Energía (no oficial)",
   "after_dependencies": ["backup"],
+  "categories": ["energy.meters_monitoring", "energy.solar_batteries"],
   "codeowners": ["@DIAZGZA"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
