@@ -41,6 +41,9 @@
 
 Necesita Home Assistant 2026.10 o posterior.
 
+> [!TIP]
+> ¿Tienes **dos Home Assistant con la misma cuenta** de Naturgy? Lee antes [qué se instala en cada uno](#-qué-se-instala-en-cada-uno).
+
 1. Pulsa **Abrir en HACS** (arriba), añade el repositorio y descárgalo.
 2. Reinicia Home Assistant.
 3. Pulsa **Añadir la integración**. Escribe el DNI con la letra y la contraseña de la web de Naturgy.
@@ -95,9 +98,60 @@ Si tienes dos servidores con la misma cuenta, créala solo en uno para no recibi
 
 ## 🏠🏡 ¿Dos Home Assistant con la misma cuenta?
 
-Instala Ha-Naturgy **solo en uno**. Si los dos se conectan con el mismo usuario, Naturgy puede bloquear al segundo: «Naturgy ha bloqueado la petición. Espera una hora antes de repetir».
+> [!IMPORTANT]
+> **Conecta solo uno a Naturgy, para no saturar su API.** Si los dos consultan `api.naturgy.com` con el mismo usuario y contraseña, el segundo puede recibir este error:
+>
+> **«Naturgy ha bloqueado la petición. Espera una hora antes de repetir»**
 
-Con [**Ha-Naturgy Red**](https://github.com/DIAZGZA/Ha-Naturgy-Red), el que tiene Ha-Naturgy envía los datos y las facturas al otro.
+[**Ha-Naturgy Red**](https://github.com/DIAZGZA/Ha-Naturgy-Red) lo evita: el **servidor** lee Naturgy y envía los datos y las facturas, cifrados, al **cliente**. El cliente nunca se conecta a Naturgy ni conoce tu DNI o tu contraseña.
+
+```text
+              🏠 Servidor                                🏡 Cliente
+Naturgy ◄──── Ha-Naturgy + Ha-Naturgy Red  ◄──────────── Ha-Naturgy Red
+              (modo Enviar)                 cifrado      (modo Recibir)
+```
+
+### 🤔 ¿Cuándo lo necesito?
+
+| Tu caso | ¿Ha-Naturgy Red? |
+|---|---|
+| Un solo Home Assistant, con una o varias viviendas | ❌ No. Basta con Ha-Naturgy |
+| Dos Home Assistant con la **misma** cuenta de Naturgy | ✅ Sí, en los dos |
+| Dos Home Assistant con cuentas **distintas** | ❌ No. Instala Ha-Naturgy en cada uno |
+
+### 📦 Qué se instala en cada uno
+
+| Repositorio | 🏠 Servidor | 🏡 Cliente | Abrir en HACS |
+|---|:---:|:---:|---|
+| **Ha-Naturgy** | ✅ | ❌ **No** | <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=DIAZGZA&repository=Ha-Naturgy&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Abrir Ha-Naturgy en HACS"></a> |
+| **Ha-Naturgy Red** | ✅ | ✅ | <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=DIAZGZA&repository=Ha-Naturgy-Red&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Abrir Ha-Naturgy Red en HACS"></a> |
+
+Los botones abren el Home Assistant que tengas guardado en [My Home Assistant](https://my.home-assistant.io). Comprueba que sea el correcto antes de descargar. Si no, en **HACS → ⋮ → Repositorios personalizados**, añade la dirección del repositorio como **Integración**.
+
+### 1️⃣ En el servidor
+
+1. Instala y configura **Ha-Naturgy** ([pasos](#-instalación)). En **Configurar → Viviendas**, marca **todas las viviendas**, también la del cliente: solo se envían los PDF guardados aquí.
+2. Descarga **Ha-Naturgy Red** desde HACS y reinicia.
+3. Añade **Naturgy Red** y elige **Enviar**.
+4. Copia el **código de enlace** y la **dirección**, y pulsa **Enviar**.
+
+<a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=naturgy_red"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Añadir Naturgy Red"></a>
+
+### 2️⃣ En el cliente
+
+1. Si tenía Ha-Naturgy, **elimina esa integración**. Sus facturas se conservan.
+2. Descarga **solo Ha-Naturgy Red** desde HACS y reinicia.
+3. Añade **Naturgy Red** y elige **Recibir**.
+4. Elige cómo llega al servidor: **Nabu Casa**, **dominio propio** (con su puerto) o **VPN**.
+5. Pega la dirección y el código, marca su vivienda y ponle nombre.
+6. En tu panel, **Editar → Añadir tarjeta → Ha-Naturgy Red**.
+
+<a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=naturgy_red"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Añadir Naturgy Red"></a>
+
+> [!CAUTION]
+> El código de enlace da acceso a **todos** tus datos de Naturgy. No lo compartas ni lo publiques.
+
+Conexiones, seguridad y problemas frecuentes, en la [página de Ha-Naturgy Red](https://github.com/DIAZGZA/Ha-Naturgy-Red).
 
 ## 🗄️ Dónde se guarda todo
 
