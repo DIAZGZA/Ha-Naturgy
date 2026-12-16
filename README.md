@@ -61,6 +61,17 @@ Se carga sola con la integración: no hay que añadir recursos. En tu panel, **E
 
 Encuentra tus viviendas sin configurar nada.
 
+**¿Sale en media página?** En una vista de secciones, la tarjeta solo ocupa una columna. Para que use todo el ancho, pon el **tipo de vista** en **Panel (una sola tarjeta)**. En YAML:
+
+```yaml
+views:
+  - type: panel
+    title: Naturgy
+    path: naturgy
+    cards:
+      - type: custom:ha-naturgy-card
+```
+
 El selector de año filtra por la **fecha de emisión** de la factura. El botón 📄 de cada fila abre el PDF guardado.
 
 ## 📈 Amortización de las placas

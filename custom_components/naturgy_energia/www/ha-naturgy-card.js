@@ -36,8 +36,9 @@ button:focus-visible, .col:focus-visible { outline: 2px solid var(--n-1); outlin
 .head button[disabled] { opacity: .5; cursor: default; }
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px 0; }
-.tabs { display: flex; gap: 4px; overflow-x: auto; flex: 1 1 auto; scrollbar-width: none; }
-.tabs button { padding: 8px 14px; border-radius: 999px; white-space: nowrap; font-size: .88rem; color: var(--n-ink2); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.tabs button { padding: 8px 14px; border-radius: 999px; white-space: nowrap; font-size: .88rem; color: var(--n-ink2);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tabs button:hover { background: var(--n-soft); }
 .tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--n-1) 16%, transparent); color: var(--n-ink); font-weight: 600; }
 select { font: inherit; font-size: .88rem; color: var(--n-ink); background: var(--n-bg);
@@ -310,7 +311,6 @@ class HaNaturgyCard extends HTMLElement {
     if (homes.some((x) => x.s.valoracion_year) || this._plant(account).coste) tabs.push(["solar", "Amortización"]);
     if (!tabs.some(([id]) => id === this._tab)) this._tab = "resumen";
 
-    const scroll = this.shadowRoot.querySelector(".tabs")?.scrollLeft || 0;
     this._tip = h("div", { class: "tip", hidden: true, role: "status" });
     const card = h("ha-card", {}, this._header(), this._tip);
     if (homes.length) {
@@ -329,19 +329,6 @@ class HaNaturgyCard extends HTMLElement {
       card.append(h("div", { class: "empty" }, this._emptyText()));
     }
     this.shadowRoot.replaceChildren(h("style", {}, STYLE), card);
-    // ha-card se dibuja un instante después: hasta entonces no hay medidas.
-    requestAnimationFrame(() => this._showTab(scroll));
-  }
-
-  _showTab(scroll) {
-    const bar = this.shadowRoot.querySelector(".tabs");
-    if (!bar) return;
-    bar.scrollLeft = scroll;
-    const active = bar.querySelector('[aria-selected="true"]');
-    const from = active.offsetLeft - bar.offsetLeft;
-    const to = from + active.offsetWidth;
-    if (from < bar.scrollLeft) bar.scrollLeft = from;
-    else if (to > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = to - bar.clientWidth;
   }
 
   _go(tab) {

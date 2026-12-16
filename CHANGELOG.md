@@ -1,5 +1,10 @@
 # Historial de cambios
 
+## 0.4.3 · 16/12/2026
+
+- **Corregido:** en el móvil o con la tarjeta estrecha, la pestaña **Amortización** quedaba escondida. Ahora las pestañas que no caben pasan a otra línea.
+- **Documentación:** cómo mostrar la tarjeta en todo el ancho de la página.
+
 ## 0.4.2 · 16/12/2026
 
 - **Nuevo:** licencia MIT.
