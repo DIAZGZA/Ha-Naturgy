@@ -23,9 +23,9 @@ Para cambiarlo después, pulsa **Configurar** en la integración.
 
 ### 🏠🏡 Un servidor en cada casa
 
-Instala la integración en los dos con la misma cuenta y marca en cada uno solo su vivienda. Cada servidor guarda sus facturas, y los dos muestran los datos de ambas casas y del monedero.
+No pongas Ha-Naturgy en los dos con la misma cuenta: Naturgy puede bloquear al segundo con el error «Naturgy ha bloqueado la petición. Espera una hora antes de repetir».
 
-Empieza por uno y comprueba que funciona antes de añadir el segundo: no está confirmado que Naturgy admita dos sesiones a la vez.
+Deja Ha-Naturgy en uno y usa [**Ha-Naturgy Red**](https://github.com/DIAZGZA/Ha-Naturgy-Red) para enviar los datos y las facturas al otro.
 
 ## 🎴 Tarjeta
 
@@ -227,7 +227,7 @@ Cada día, y después de cada copia, comprueba la copia **automática** y avisa 
 | **Una vivienda tiene los datos de la otra** | Los nombres están cruzados. Compara el CUPS y corrígelos en **Configurar** |
 | **La tarjeta no aparece o no cambia tras actualizar** | Reinicia Home Assistant y recarga la página con `Ctrl + F5` |
 | **«Espera 15 minutos entre consultas»** | Es un límite para que Naturgy no bloquee la cuenta |
-| **«Naturgy ha bloqueado la petición»** | Espera una hora antes de repetir |
+| **«Naturgy ha bloqueado la petición»** | Espera una hora antes de repetir. Si usas la misma cuenta en dos Home Assistant, instala [Ha-Naturgy Red](https://github.com/DIAZGZA/Ha-Naturgy-Red) |
 
 ### Pedir ayuda
 

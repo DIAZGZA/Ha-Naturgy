@@ -93,6 +93,12 @@ Si ya la tenías, actualízala en **Ajustes → Automatizaciones y escenas → P
 
 Si tienes dos servidores con la misma cuenta, créala solo en uno para no recibir el aviso dos veces.
 
+## 🏠🏡 ¿Dos Home Assistant con la misma cuenta?
+
+Instala Ha-Naturgy **solo en uno**. Si los dos se conectan con el mismo usuario, Naturgy puede bloquear al segundo: «Naturgy ha bloqueado la petición. Espera una hora antes de repetir».
+
+Con [**Ha-Naturgy Red**](https://github.com/DIAZGZA/Ha-Naturgy-Red), el que tiene Ha-Naturgy envía los datos y las facturas al otro.
+
 ## 🗄️ Dónde se guarda todo
 
 En `/config/naturgy_facturas/`, dentro de tu servidor:
