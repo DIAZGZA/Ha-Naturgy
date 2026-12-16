@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 0.5.1 · 16/12/2026
+
+- **Corregido:** si el cargador da su estado como un número, la pestaña Solar ya no dice «Conectado» sin saberlo.
+
 ## 0.5.0 · 16/12/2026
 
 - **Nuevo:** pestaña **Solar** con la producción, la red, la batería, el cargador del coche y el consumo de las viviendas, en directo y por horas.

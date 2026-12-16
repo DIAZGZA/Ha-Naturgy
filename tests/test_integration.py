@@ -670,12 +670,15 @@ def test_remote_reading_is_cleaned():
 @pytest.mark.parametrize(("text", "connected"), [
     ("on", True), ("off", False), ("Charging", True), ("Connected", True), ("Disconnected", False),
     ("not_connected", False), ("Available", False), ("No conectado", False), ("Preparing", True),
+    ("3.0", None),
 ])
 async def test_car_status(hass, text, connected):
     hass.states.async_set("sensor.c", text)
     entry = MockConfigEntry(options={"energy": {"car_status": "sensor.c"}})
     reader = energy.EnergyReader(hass, entry, None)
-    assert reader.local["ahora"]["coche_conectado"] is connected
+    assert reader.local["ahora"].get("coche_conectado") is connected
+    # Al pasar por el otro servidor no cambia.
+    assert energy.clean_reading(reader.local)["ahora"] == reader.local["ahora"]
 
 
 async def test_each_server_saves_only_its_home(hass, naturgy):

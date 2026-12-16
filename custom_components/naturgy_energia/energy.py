@@ -272,7 +272,8 @@ def clean_reading(raw: Any) -> dict[str, Any]:
     status = raw["ahora"].get("coche_estado") if isinstance(raw.get("ahora"), dict) else None
     if isinstance(status, str):
         now["coche_estado"] = status[:MAX_STATUS]
-        now["coche_conectado"] = raw["ahora"].get("coche_conectado") is True
+        if isinstance(connected := raw["ahora"].get("coche_conectado"), bool):
+            now["coche_conectado"] = connected
     hours = raw.get("horas") if isinstance(raw.get("horas"), dict) else {}
     since = raw.get("desde")
     return {
@@ -408,11 +409,13 @@ class EnergyReader:
         if status := self._state("car_status"):
             text = status.state
             values["coche_estado"] = text[:MAX_STATUS]
-            values["coche_conectado"] = (
-                text == STATE_ON
-                if text in (STATE_ON, STATE_OFF)
-                else not NOT_CONNECTED.search(text)
-            )
+            # Algunos cargadores dan un código numérico: no dice si está conectado.
+            if _number(text) is None:
+                values["coche_conectado"] = (
+                    text == STATE_ON
+                    if text in (STATE_ON, STATE_OFF)
+                    else not NOT_CONNECTED.search(text)
+                )
         return {k: v for k, v in values.items() if v is not None}
 
     async def _async_read_totals(self, _now: Any = None) -> None:
