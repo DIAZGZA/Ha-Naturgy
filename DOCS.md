@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="README.md"><img src="custom_components/naturgy_energia/brand/logo@2x.png" alt="Ha-Naturgy" width="420"></a>
+</p>
+
 # 📘 Guía de Ha-Naturgy
 
 [Configuración](#️-configuración) · [Tarjeta](#-tarjeta) · [Aviso](#-aviso-de-fin-de-contrato) · [Actualización](#-cuándo-se-actualiza) · [Facturas](#-facturas-en-pdf) · [Base de datos](#️-base-de-datos) · [Sensores](#-sensores) · [Cálculos](#-cómo-se-calcula) · [Seguridad](#-seguridad) · [Problemas](#️-problemas-frecuentes)
