@@ -1,5 +1,11 @@
 # Historial de cambios
 
+## 0.4.2 · 16/12/2026
+
+- **Nuevo:** licencia MIT.
+- **Nuevo:** comprobaciones automáticas de HACS y de Home Assistant.
+- **Cambio:** la integración indica su país (España) y su categoría (energía).
+
 ## 0.4.1 · 16/12/2026
 
 - **Cambio:** icono y logotipo propios, en lugar de los de Naturgy.
