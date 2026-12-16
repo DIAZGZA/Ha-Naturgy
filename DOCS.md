@@ -1,6 +1,6 @@
 # 📘 Guía de Ha-Naturgy
 
-[Configuración](#️-configuración) · [Tarjeta](#-tarjeta) · [Aviso](#-aviso-de-fin-de-contrato) · [Actualización](#-cuándo-se-actualiza) · [Facturas](#-facturas-en-pdf) · [Base de datos](#️-base-de-datos) · [Sensores](#-sensores) · [Cálculos](#-cómo-se-calcula) · [Seguridad](#-seguridad) · [Problemas](#-problemas-frecuentes)
+[Configuración](#️-configuración) · [Tarjeta](#-tarjeta) · [Aviso](#-aviso-de-fin-de-contrato) · [Actualización](#-cuándo-se-actualiza) · [Facturas](#-facturas-en-pdf) · [Base de datos](#️-base-de-datos) · [Sensores](#-sensores) · [Cálculos](#-cómo-se-calcula) · [Seguridad](#-seguridad) · [Problemas](#️-problemas-frecuentes)
 
 ## ⚙️ Configuración
 
