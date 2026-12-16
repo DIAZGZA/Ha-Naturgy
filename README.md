@@ -69,12 +69,23 @@ El selector de año filtra por la **fecha de emisión** de la factura. El botón
 
 ## 🔔 Aviso de fin de contrato
 
-Avisa **dos meses antes** de que termine cada contrato, una sola vez, en Home Assistant y en los móviles que elijas. Vigila solo todos tus contratos.
+Avisa **dos meses antes** de que termine cada contrato, una sola vez. Vigila solo todos tus contratos.
+
+Siempre sale en Home Assistant y, además, en los canales que actives con su interruptor:
+
+| Canal | Qué necesita |
+|---|---|
+| 📱 **Móvil (push)** | La aplicación de Home Assistant en el teléfono |
+| 💬 **WhatsApp** | La integración [WhatsApp de FaserF](https://github.com/FaserF/ha-whatsapp) conectada |
+| ✉️ **Correo** | La integración **SMTP** de Home Assistant, con la dirección añadida como destinatario |
 
 <a href="https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FDIAZGZA%2FHa-Naturgy%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fha_naturgy%2Faviso_fin_contrato.yaml"><img src="https://my.home-assistant.io/badges/blueprint_import.svg" alt="Importar la automatización"></a>
 
-1. Pulsa el botón e importa el blueprint.
-2. Pulsa **Crear automatización**, elige tus móviles y guarda.
+1. Pulsa el botón e importa el plano (*blueprint*).
+2. Pulsa **Crear automatización**, activa los canales que quieras y guarda.
+3. Para probarla, elige **⋮ → Ejecutar acciones**: llega un mensaje de prueba por cada canal.
+
+Si ya la tenías, actualízala en **Ajustes → Automatizaciones y escenas → Planos → ⋮ → Volver a importar**.
 
 Si tienes dos servidores con la misma cuenta, créala solo en uno para no recibir el aviso dos veces.
 

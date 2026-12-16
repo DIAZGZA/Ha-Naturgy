@@ -24,7 +24,7 @@ from custom_components.naturgy_energia.invoice_pdf import parse_text
 from custom_components.naturgy_energia.secret import async_decrypt, key_store
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -320,6 +320,62 @@ async def test_contract_notice(hass, naturgy, freezer):
     assert "Luz de Huesca" in calls[1].data["message"]
     assert "Gas" not in calls[1].data["message"]
     assert await run("2031-06-20") == 2
+    await hass.services.async_call(
+        "automation", "turn_off", {"entity_id": "all"}, blocking=True
+    )
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_contract_notice_channels(hass, naturgy, enabled):
+    """Cada interruptor activa su canal, y ejecutarla a mano envía una prueba."""
+    await setup(hass)
+    blueprint = "ha_naturgy/aviso_fin_contrato.yaml"
+    source = COMPONENT.parents[1] / "blueprints/automation" / blueprint
+    target = Path(hass.config.path("blueprints/automation")) / blueprint
+    target.parent.mkdir(parents=True)
+    target.write_text(source.read_text("utf8"), "utf8")
+    phone = MockConfigEntry(domain="mobile_app")
+    phone.add_to_hass(hass)
+    devices = [
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=phone.entry_id, identifiers={("mobile_app", name)}, name=name
+        )
+        for name in ("Mi iPhone", "Viejo")
+    ]
+    er.async_get(hass).async_get_or_create(
+        "notify", "mobile_app", "x", suggested_object_id="mi_iphone", device_id=devices[0].id
+    )
+    inputs = {
+        "push_activo": enabled, "moviles": [d.id for d in devices],
+        "whatsapp_activo": enabled, "whatsapp_numeros": "+34 600 000 000, 34600000001",
+        "correo_activo": enabled, "correos": ["notify.yo_ejemplo"],
+    }
+    config = {"automation": {"use_blueprint": {"path": blueprint, "input": inputs}}}
+    assert await async_setup_component(hass, "automation", config)
+    await hass.async_block_till_done()
+    always = async_mock_service(hass, "persistent_notification", "create")
+    sent = async_mock_service(hass, "notify", "send_message")
+    old_phone = async_mock_service(hass, "notify", "mobile_app_viejo")
+    # WhatsApp no está instalado la primera vez: los demás canales avisan igual.
+    for number in (1, 2):
+        if number == 2:
+            whatsapp = async_mock_service(hass, "whatsapp", "send_message")
+        await hass.services.async_call(
+            "automation", "trigger",
+            {"entity_id": hass.states.async_entity_ids("automation")}, blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert len(always) == number
+        assert len(old_phone) == number * enabled
+        assert sorted(str(c.data["entity_id"]) for c in sent) == sorted(
+            ["['notify.mi_iphone']", "['notify.yo_ejemplo']"] * number * enabled
+        )
+    assert always[0].data["title"] == "✅ Prueba del aviso de Naturgy"
+    assert len(whatsapp) == enabled
+    if enabled:
+        assert whatsapp[0].data["target"] == ["34600000000", "34600000001"]
+        assert whatsapp[0].data["message"].startswith("*✅ Prueba del aviso de Naturgy*\n\n")
+        assert "Este canal funciona" in sent[0].data["message"]
     await hass.services.async_call(
         "automation", "turn_off", {"entity_id": "all"}, blocking=True
     )

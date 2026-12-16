@@ -1,43 +1,101 @@
 blueprint:
   name: "Ha-Naturgy: aviso de fin de contrato"
   description: >-
-    Avisa una vez por contrato, dos meses antes de que termine. Vigila todos los
-    contratos de luz y gas de Ha-Naturgy, sin elegir sensores. Si Home Assistant
-    estaba apagado ese día, avisa en cuanto vuelve a funcionar.
+    Avisa una vez por contrato, dos meses antes de que termine, por los canales que
+    actives. Vigila todos los contratos de luz y gas de Ha-Naturgy, sin elegir
+    sensores. Si Home Assistant estaba apagado ese día, avisa en cuanto vuelve a
+    funcionar.
+
+
+    **Para probarlo:** guarda la automatización y elige **⋮ → Ejecutar acciones**.
+    Recibirás un mensaje de prueba por cada canal activado.
   domain: automation
   author: DIAZGZA
   source_url: https://github.com/DIAZGZA/Ha-Naturgy/blob/main/blueprints/automation/ha_naturgy/aviso_fin_contrato.yaml
   homeassistant:
     min_version: 2026.10.0
   input:
-    meses:
-      name: Meses de antelación
-      default: 2
-      selector:
-        number:
-          min: 1
-          max: 11
-          unit_of_measurement: meses
-    hora:
-      name: Hora del aviso
-      default: "10:00:00"
-      selector:
-        time:
-    moviles:
-      name: Móviles
-      description: Móviles con la aplicación de Home Assistant. El aviso sale siempre también en Home Assistant.
-      default: []
-      selector:
-        device:
-          multiple: true
-          filter:
-            - integration: mobile_app
-    acciones:
+    cuando:
+      name: Cuándo avisar
+      icon: mdi:calendar-clock
+      input:
+        meses:
+          name: Meses de antelación
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 11
+              unit_of_measurement: meses
+        hora:
+          name: Hora del aviso
+          default: "10:00:00"
+          selector:
+            time:
+    seccion_push:
+      name: Notificación en el móvil (push)
+      icon: mdi:cellphone-message
+      input:
+        push_activo:
+          name: Avisar en el móvil
+          default: true
+          selector:
+            boolean:
+        moviles:
+          name: Móviles
+          description: Móviles con la aplicación de Home Assistant.
+          default: []
+          selector:
+            device:
+              multiple: true
+              filter:
+                - integration: mobile_app
+    seccion_whatsapp:
+      name: WhatsApp
+      icon: mdi:whatsapp
+      description: Necesita la integración [WhatsApp de FaserF](https://github.com/FaserF/ha-whatsapp) configurada y conectada.
+      input:
+        whatsapp_activo:
+          name: Avisar por WhatsApp
+          default: false
+          selector:
+            boolean:
+        whatsapp_numeros:
+          name: Números
+          description: Con el prefijo del país, por ejemplo 34600000000. Si son varios, sepáralos con comas.
+          default: ""
+          selector:
+            text:
+    seccion_correo:
+      name: Correo electrónico
+      icon: mdi:email-outline
+      description: Necesita la integración SMTP de Home Assistant. La dirección se añade allí, como destinatario.
+      input:
+        correo_activo:
+          name: Avisar por correo
+          default: false
+          selector:
+            boolean:
+        correos:
+          name: Destinatarios
+          default: []
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: notify
+                  integration: smtp
+    seccion_otras:
       name: Otras acciones
-      description: "Opcional, por ejemplo Telegram o correo. Puedes usar las variables {{ titulo }} y {{ mensaje }}."
-      default: []
-      selector:
-        action:
+      icon: mdi:dots-horizontal
+      collapsed: true
+      input:
+        acciones:
+          name: Acciones
+          description: "Opcional, por ejemplo Telegram. Puedes usar las variables {{ titulo }} y {{ mensaje }}."
+          default: []
+          selector:
+            action:
 
 mode: single
 
@@ -47,7 +105,18 @@ triggers:
 
 variables:
   meses: !input meses
+  push_activo: !input push_activo
   moviles: !input moviles
+  whatsapp_activo: !input whatsapp_activo
+  whatsapp_numeros: !input whatsapp_numeros
+  numeros: >-
+    {% set ns = namespace(lista=[]) %}
+    {% for n in (whatsapp_numeros | string).split(',') if n | trim %}
+      {% set ns.lista = ns.lista + [n | replace(' ', '') | replace('+', '')] %}
+    {% endfor %}
+    {{ ns.lista }}
+  correo_activo: !input correo_activo
+  correos: !input correos
   # La última vez que avisó, para no repetir.
   ultimo: "{{ this.attributes.last_triggered if this is defined and this.attributes.last_triggered else none }}"
   contratos: >-
@@ -72,9 +141,11 @@ variables:
       {% endif %}
     {% endfor %}
     {{ ns.lista }}
-  titulo: "⚠️ Fin de contrato de Naturgy"
+  # Sin contratos que avisar solo se llega a los mensajes al ejecutarla a mano.
+  titulo: "{{ '⚠️ Fin de contrato de Naturgy' if contratos else '✅ Prueba del aviso de Naturgy' }}"
   mensaje: >-
-    {{ contratos | map(attribute='texto') | join('\n\n') ~ '\n\nRevisa el precio antes de que se renueve.' }}
+    {{ contratos | map(attribute='texto') | join('\n\n') ~ '\n\nRevisa el precio antes de que se renueve.'
+      if contratos else 'Este canal funciona. Recibirás aquí el aviso antes de que termine cada contrato.' }}
 
 conditions:
   - condition: template
@@ -86,13 +157,43 @@ actions:
       title: "{{ titulo }}"
       message: "{{ mensaje }}"
       notification_id: ha_naturgy_fin_contrato
-  - repeat:
-      for_each: "{{ moviles }}"
-      sequence:
-        - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
-          continue_on_error: true
-          data:
-            title: "{{ titulo }}"
-            message: "{{ mensaje }}"
-  - choose: []
-    default: !input acciones
+  # En paralelo: si un canal falla, los demás avisan igual.
+  - parallel:
+      - if: "{{ push_activo }}"
+        then:
+          - repeat:
+              for_each: "{{ moviles }}"
+              sequence:
+                - variables:
+                    entidad: "{{ device_entities(repeat.item) | select('match', 'notify\\.') | first | default('') }}"
+                - if: "{{ entidad != '' }}"
+                  then:
+                    - action: notify.send_message
+                      continue_on_error: true
+                      target:
+                        entity_id: "{{ entidad }}"
+                      data:
+                        title: "{{ titulo }}"
+                        message: "{{ mensaje }}"
+                  else:
+                    - action: "notify.mobile_app_{{ device_attr(repeat.item, 'name') | slugify }}"
+                      continue_on_error: true
+                      data:
+                        title: "{{ titulo }}"
+                        message: "{{ mensaje }}"
+      - if: "{{ whatsapp_activo and numeros | count > 0 }}"
+        then:
+          - action: whatsapp.send_message
+            data:
+              target: "{{ numeros }}"
+              message: "{{ '*' ~ titulo ~ '*\n\n' ~ mensaje }}"
+      - if: "{{ correo_activo and correos | count > 0 }}"
+        then:
+          - action: notify.send_message
+            target:
+              entity_id: "{{ correos }}"
+            data:
+              title: "{{ titulo }}"
+              message: "{{ mensaje }}"
+      - choose: []
+        default: !input acciones
