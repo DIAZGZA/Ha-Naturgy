@@ -15,7 +15,7 @@
       },
       "homes": {
         "title": "Viviendas de este servidor",
-        "description": "Elige qué viviendas guardan sus facturas en PDF en este Home Assistant. Los datos de todas se muestran siempre.",
+        "description": "Elige qué viviendas guardan sus facturas en PDF en este Home Assistant. Los datos de todas se muestran siempre.\n\nTus viviendas, por número:\n\n{homes_list}",
         "data": {
           "homes": "Guardar las facturas de",
           "name_1": "Nombre de la vivienda 1",
@@ -67,7 +67,8 @@
         "data_description": {
           "homes": "Se aplica en la siguiente lectura. Las facturas ya guardadas no se borran",
           "name_1": "Nombre corto, como el del barrio. Se usa en el panel y en la carpeta de las facturas"
-        }
+        },
+        "description": "Tus viviendas, por número:\n\n{homes_list}"
       }
     },
     "abort": {

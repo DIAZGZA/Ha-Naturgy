@@ -449,6 +449,9 @@ async def test_config_and_options_flow(hass, naturgy):
     result = await flow.async_configure(result["flow_id"], bad | {"password": "secreta"})
     assert result["step_id"] == "homes"
     assert naturgy.calls[-1] == "logout"
+    assert result["description_placeholders"] == {
+        "homes_list": "1. Calle Secreta (luz, gas)\n2. Huesca (luz)"
+    }
     schema = result["data_schema"]
     assert schema({}) == {"homes": ["S1", "S2"], "frequency": "monthly"}
     result = await flow.async_configure(
@@ -500,6 +503,33 @@ async def test_pdfs_are_not_downloaded_twice(hass, naturgy, freezer):
     await press(hass, entry)
     assert naturgy.calls.count("pdfDocument") == 5
     assert len(list(naturgy.folder.rglob("*.pdf"))) == 3
+
+
+async def test_swapped_names_are_fixed(hass, naturgy, freezer):
+    """Al corregir unos nombres cruzados, los PDF cambian de carpeta sin descargarse."""
+    def saved():
+        return sorted(p.relative_to(naturgy.folder).as_posix() for p in naturgy.folder.rglob("*.pdf"))
+
+    month = f"{YEAR}-01"
+    entry = await setup(hass, options={"names": {"S1": "Solar", "S2": "Piso"}})
+    assert saved() == [
+        f"piso/{YEAR}/luz/{month}_F3.pdf",
+        f"solar/{YEAR}/gas/{month}_F2.pdf",
+        f"solar/{YEAR}/luz/{month}_F1.pdf",
+    ]
+    hass.config_entries.async_update_entry(entry, options={"names": {"S1": "Piso", "S2": "Solar"}})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert "Piso" in value(hass, entry, "gas_last_invoice", "S1").name
+    freezer.tick(timedelta(hours=1))
+    await press(hass, entry)
+    assert saved() == [
+        f"piso/{YEAR}/gas/{month}_F2.pdf",
+        f"piso/{YEAR}/luz/{month}_F1.pdf",
+        f"solar/{YEAR}/luz/{month}_F3.pdf",
+    ]
+    assert not (naturgy.folder / f"solar/{YEAR}/gas").exists()
+    assert naturgy.calls.count("pdfDocument") == 3
 
 
 async def test_no_home_selected_saves_nothing(hass, naturgy):

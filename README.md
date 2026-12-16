@@ -92,7 +92,7 @@ Por vivienda, año de emisión y servicio:
         └── luz/2026-11_<factura>.pdf
 ```
 
-En cada lectura se descargan hasta 12 facturas. Si hay más, sigue un día después hasta completar el histórico. Si cambias el nombre de una vivienda, se crea una carpeta nueva y la antigua se conserva.
+En cada lectura se descargan hasta 12 facturas. Si hay más, sigue un día después hasta completar el histórico. Si cambias el nombre de una vivienda en **Configurar**, sus facturas pasan a la carpeta nueva en la siguiente lectura.
 
 ### 🏠🏡 Un servidor en cada casa
 

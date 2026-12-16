@@ -59,18 +59,30 @@ USER_SCHEMA = vol.Schema(
 REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD})
 
 
+def _services(supply: dict[str, Any]) -> str:
+    families = {p["family"] for p in supply["products"] if p["active"]}
+    found = ", ".join(f for f in FAMILIES if f in families)
+    return f" ({found})" if found else ""
+
+
+def homes_list(supplies: list[dict[str, Any]]) -> dict[str, str]:
+    """Qué dirección es cada número del formulario, para no cruzar los nombres."""
+    lines = [
+        f"{number}. {(s['street'] or s['city'] or s['name']).title()}{_services(s)}"
+        for number, s in enumerate(supplies[:MAX_NAMES], 1)
+    ]
+    return {"homes_list": "\n".join(lines)}
+
+
 def homes_schema(
     supplies: list[dict[str, Any]],
     chosen: list[str] | None = None,
     frequency: str = DEFAULT_FREQUENCY,
 ) -> vol.Schema:
     """Viviendas con sus servicios, sus nombres y cada cuánto se consultan."""
-    options = []
-    for supply in supplies:
-        families = {p["family"] for p in supply["products"] if p["active"]}
-        services = ", ".join(f for f in FAMILIES if f in families)
-        label = f"{supply['name']} ({services})" if services else supply["name"]
-        options.append(SelectOptionDict(value=supply["id"], label=label))
+    options = [
+        SelectOptionDict(value=s["id"], label=f"{s['name']}{_services(s)}") for s in supplies
+    ]
     ids = [o["value"] for o in options]
     default = ids if chosen is None else [i for i in ids if i in chosen]
     selector = SelectSelector(
@@ -178,7 +190,9 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
                 options=homes_options(self._supplies, user_input),
             )
         return self.async_show_form(
-            step_id="homes", data_schema=homes_schema(self._supplies)
+            step_id="homes",
+            data_schema=homes_schema(self._supplies),
+            description_placeholders=homes_list(self._supplies),
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -227,6 +241,7 @@ class NaturgyOptionsFlow(OptionsFlowWithReload):
             return self.async_create_entry(data=homes_options(supplies, user_input))
         return self.async_show_form(
             step_id="init",
+            description_placeholders=homes_list(supplies),
             data_schema=homes_schema(
                 supplies,
                 self.config_entry.options.get(CONF_HOMES),

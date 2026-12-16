@@ -313,6 +313,11 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                 / f"{issued[:7]}_{safe_id}.pdf"
             )
 
+        # Si ha cambiado el nombre de una vivienda, sus facturas se mudan de carpeta.
+        before = (self.data or {}).get("archivos", {})
+        await self.hass.async_add_executor_job(
+            _move_renamed, root, {k: before[k] for k in paths if k in before}, paths
+        )
         details, missing = await self.hass.async_add_executor_job(
             _read_saved, paths, previous
         )
@@ -350,6 +355,22 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             if key not in missing
         }
         return details, files, len(pending) - read
+
+
+def _move_renamed(root: Path, before: dict[str, str], paths: dict[str, Path]) -> None:
+    """Lleva los PDF ya guardados a su carpeta actual y quita las que queden vacías."""
+    for key, relative in before.items():
+        old, new = root / relative, paths[key]
+        if old == new or new.exists() or not old.is_file():
+            continue
+        try:
+            new.parent.mkdir(parents=True, exist_ok=True)
+            old.replace(new)
+            for folder in list(old.parents)[:3]:
+                folder.rmdir()
+        except OSError as err:
+            # rmdir falla si la carpeta aún tiene algo, y es lo normal.
+            _LOGGER.debug("Al mover una factura: %s", type(err).__name__)
 
 
 def _read_saved(

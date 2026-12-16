@@ -15,7 +15,7 @@
       },
       "homes": {
         "title": "Homes on this server",
-        "description": "Choose which homes save their PDF invoices on this Home Assistant. The figures for every home are always shown.",
+        "description": "Choose which homes save their PDF invoices on this Home Assistant. Data from all of them is always shown.\n\nYour homes, by number:\n\n{homes_list}",
         "data": {
           "homes": "Save invoices for",
           "name_1": "Name of home 1",
@@ -67,7 +67,8 @@
         "data_description": {
           "homes": "Applied on the next reading. Invoices that are already saved are not deleted",
           "name_1": "Short name, such as the town. It is used on the dashboard and in the invoices folder"
-        }
+        },
+        "description": "Your homes, by number:\n\n{homes_list}"
       }
     },
     "abort": {
