@@ -194,6 +194,38 @@ Si el tope de tu ordenanza te afecta, pon el porcentaje que realmente te descuen
 
 Es la cuota de mantenimiento de la caldera. En la factura viene sin IVA; la tarjeta la muestra con IVA.
 
+## ⚡ Solar
+
+Se configura en **Naturgy → Configurar → Energía solar en directo**. Todos los campos son opcionales.
+
+| Para ver | Elige |
+|---|---|
+| El esquema de **Ahora** | Las potencias (W o kW) de las placas y de la red |
+| Los totales de **Hoy** y las gráficas por horas | Los contadores en kWh: producido, tomado de la red y exportado |
+| La **batería virtual** del periodo sin facturar | Los contadores de tomado de la red y de exportado |
+| El **coche** | Potencia, contador o estado del cargador |
+| La **otra vivienda** | Su potencia y su contador. Sin ellos, sale el último mes de Naturgy |
+| La parte limpia de la red | Un sensor con el % de energía fósil, como el de Electricity Maps |
+
+- **Signo de la red:** debe ser positivo al consumir. Si ves «exportando» de noche, activa **Invertir**.
+- **Los contadores** deben servir para el panel de Energía. Se leen de las estadísticas de Home Assistant cada 5 minutos, y solo hay datos desde que existe el sensor.
+- **La potencia** se actualiza cada 5 segundos como mucho. Si tu integración lee la nube, como FusionSolar, irá al ritmo de esa integración.
+- **Vivienda con placas:** la que tiene excedentes en sus facturas.
+
+### Batería virtual
+
+| Dato | Cálculo |
+|---|---|
+| **Según tus facturas** | En cada factura, kWh exportados menos kWh consumidos. Si se consumió más, cuenta cero |
+| **Se está acumulando** | Lo mismo, con tus contadores, desde el día siguiente a la última factura |
+| **Acumulado en kWh** | La suma de los dos. No resta lo que ya has gastado del monedero |
+| **Saldo real en Naturgy** | El del monedero, en la última lectura |
+| **Se cargaría ahora** | Exportado × precio de excedentes − tomado de la red × precio del kWh, con los precios de la última factura y antes de impuestos |
+
+**Por qué no coinciden los kWh y los euros.** Naturgy compensa en euros. Ejemplo con precios inventados: exportas 300 kWh a 0,06 € (18 €) y consumes 150 kWh a 0,15 € (22,50 €). Sobran 150 kWh, pero la factura no carga nada.
+
+Crea tres sensores que puedes usar en tus automatizaciones: producción solar ahora, batería virtual estimada (kWh) y saldo previsto (€).
+
 ## 🔒 Seguridad
 
 - La integración solo lee: no cambia nada en tu contrato.

@@ -15,6 +15,7 @@ from homeassistant.helpers.typing import ConfigType
 from .backup import async_check_backups, async_clear_issues
 from .const import DOMAIN
 from .coordinator import NaturgyConfigEntry, NaturgyCoordinator, data_store
+from .energy import EnergyReader
 from .frontend import async_register_frontend
 from .secret import async_encrypt, key_store
 
@@ -42,9 +43,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: NaturgyConfigEntry) -> b
     """Prepara una cuenta de Naturgy."""
     coordinator = NaturgyCoordinator(hass, entry)
     await coordinator.async_load()
+    coordinator.energy = EnergyReader(hass, entry, coordinator)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    coordinator.energy.async_start(entry)
     entry.async_on_unload(async_at_started(hass, async_check_backups))
     entry.async_on_unload(
         async_track_time_interval(

@@ -9,6 +9,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .coordinator import NaturgyConfigEntry
+from .energy import CONF_ENERGY
 from .invoice_pdf import PATTERNS
 from .stats import movement_supply
 
@@ -18,7 +19,12 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Resumen que se puede compartir. No incluye importes, DNI, CUPS ni direcciones."""
     coordinator = entry.runtime_data
-    result: dict[str, Any] = {"ultima_lectura_correcta": coordinator.last_update_success}
+    result: dict[str, Any] = {
+        "ultima_lectura_correcta": coordinator.last_update_success,
+        # Qué campos se han elegido, sin el nombre de los sensores.
+        "energia_elegida": sorted(entry.options.get(CONF_ENERGY) or {}),
+        "energia_recibida": {k: sorted(v) for k, v in coordinator.energy.reading.items() if isinstance(v, dict)},
+    }
     if not (data := coordinator.data):
         return result | {"datos": None}
 

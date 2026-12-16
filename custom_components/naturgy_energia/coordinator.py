@@ -47,6 +47,7 @@ from .const import (
     RETRY_INTERVAL,
     STORAGE_VERSION,
 )
+from .energy import EnergyReader
 from .invoice_pdf import PARSER_VERSION, parse_file
 from .secret import async_decrypt
 
@@ -64,6 +65,7 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
     """Consulta Naturgy una vez al mes, o con la frecuencia elegida."""
 
     config_entry: NaturgyConfigEntry
+    energy: EnergyReader
 
     def __init__(self, hass: HomeAssistant, entry: NaturgyConfigEntry) -> None:
         """Prepara el coordinador."""

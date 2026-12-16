@@ -46,6 +46,13 @@ from .const import (
     FREQUENCIES,
     MAX_NAMES,
 )
+from .energy import (
+    CONF_ENERGY,
+    async_energy_suggestions,
+    energy_errors,
+    energy_options,
+    energy_schema,
+)
 from .secret import async_encrypt
 from .solar import CONF_SOLAR, solar_errors, solar_schema
 
@@ -247,7 +254,24 @@ class NaturgyOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Qué se quiere cambiar."""
-        return self.async_show_menu(step_id="init", menu_options=["homes", "solar"])
+        return self.async_show_menu(step_id="init", menu_options=["homes", "energy", "solar"])
+
+    async def async_step_energy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Sensores de las placas, la red, la batería y el coche."""
+        options = self.config_entry.options
+        errors: dict[str, str] = {}
+        if user_input is None:
+            saved = options.get(CONF_ENERGY) or await async_energy_suggestions(self.hass)
+        else:
+            saved = energy_options(user_input)
+            errors = energy_errors(self.hass, saved)
+            if not errors:
+                return self.async_create_entry(data={**options, CONF_ENERGY: saved})
+        return self.async_show_form(
+            step_id="energy", data_schema=energy_schema(saved), errors=errors
+        )
 
     async def async_step_solar(
         self, user_input: dict[str, Any] | None = None

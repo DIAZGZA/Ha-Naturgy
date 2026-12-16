@@ -1,7 +1,7 @@
 """Pruebas con un Naturgy simulado. Todos los datos son inventados."""
 
 import base64
-from datetime import timedelta
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import sqlite3
@@ -15,7 +15,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.naturgy_energia import api
+from custom_components.naturgy_energia import api, energy
 from custom_components.naturgy_energia.backup import (
     async_post_backup,
     async_pre_backup,
@@ -584,6 +584,98 @@ async def test_solar_aid(hass, naturgy):
     # Vaciar el formulario retira los datos.
     await change(hass, entry, "solar", {})
     assert entry.options["solar"] == {}
+
+
+GROUPS = ("sun", "grid", "house", "battery", "car")
+
+
+def chosen(**groups):
+    return {name: groups.get(name, {}) for name in GROUPS}
+
+
+async def test_live_energy(hass, naturgy):
+    """Lee sensores de cualquier integración, con su unidad y su signo."""
+    entry = await setup(hass)
+    assert not er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_energy_now")
+    set_state = hass.states.async_set
+    set_state("sensor.sol", "3.2", {"unit_of_measurement": "kW"})
+    set_state("sensor.red", "1200", {"unit_of_measurement": "W"})
+    set_state("sensor.bateria", "unavailable")
+    set_state("sensor.nivel", "81", {"unit_of_measurement": "%"})
+    set_state("sensor.cargador", "Unplugged")
+    set_state("sensor.contador", "5", {"unit_of_measurement": "kWh"})
+    result = await change(hass, entry, "energy", chosen(sun={"solar_total": "sensor.contador"}))
+    assert result["errors"] == {"base": "no_statistics"}
+    await change(hass, entry, "energy", chosen(
+        sun={"solar_power": "sensor.sol"},
+        grid={"grid_power": "sensor.red", "grid_inverted": True},
+        battery={"battery_power": "sensor.bateria", "battery_soc": "sensor.nivel"},
+        car={"car_status": "sensor.cargador"},
+    ))
+    assert entry.options["energy"]["grid_inverted"] is True
+    now = value(hass, entry, "energy_now")
+    assert float(now.state) == 3200
+    assert now.attributes["ahora"] == {
+        "solar": 3200, "red": -1200, "bateria_pct": 81,
+        "coche_estado": "Unplugged", "coche_conectado": False,
+    }
+    # La vivienda con placas es la que tiene excedentes en sus facturas.
+    assert (now.attributes["vivienda"], now.attributes["otra_vivienda"]) == ("Huesca", "Teruel")
+    text = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    assert "sensor.sol" not in text and "solar_power" in text
+    # Vaciarlo todo lo desactiva.
+    await change(hass, entry, "energy", chosen(grid={"grid_inverted": True}))
+    assert entry.options["energy"] == {}
+
+
+def test_virtual_battery():
+    """En kWh se restan kWh; en euros, como en la factura. Un mes malo no resta de otro."""
+    def bill(number, until, exported, used, buy=0.15):
+        return (
+            {"id": number, "supply": "S2", "family": "luz", "date": until},
+            {"excedentes_kwh": exported, "consumo_kwh": used, "valoracion": exported * 0.06,
+             "precio_kwh": buy, "desde": f"{until[:8]}01", "hasta": until},
+        )
+    bills = [bill("A", "2026-03-31", 300, 100), bill("B", "2026-04-30", 50, 80), bill("C", "2026-05-31", 200, 100, 0.16)]
+    data = {
+        "facturas": [b[0] for b in bills], "detalle": {b[0]["id"]: b[1] for b in bills},
+        "monedero": {"balance": 10.0}, "viviendas": [],
+    }
+    assert energy.period_start(data, date(2026, 6, 20)) == date(2026, 6, 1)
+    assert energy.period_start(None, date(2026, 6, 20)) == date(2026, 6, 1)
+    result = energy.virtual_battery(data, {"exportado": 400, "importado": 100})
+    assert (result["facturas_kwh"], result["periodo_kwh"], result["total_kwh"]) == (300, 300, 600)
+    # 400 x 0,06 - 100 x 0,16
+    assert (result["periodo_eur"], result["previsto_eur"]) == (8, 18)
+    # Sobran kWh, pero no euros.
+    result = energy.virtual_battery(data, {"exportado": 200, "importado": 150})
+    assert (result["periodo_kwh"], result["periodo_eur"]) == (50, 0)
+    result = energy.virtual_battery(data, {"exportado": 200})
+    assert (result["periodo_kwh"], result["periodo_eur"], result["total_kwh"]) == (None, None, 300)
+
+
+def test_remote_reading_is_cleaned():
+    """Del otro servidor solo pasan números, la fecha y el estado del cargador."""
+    assert energy.clean_reading("x") == {}
+    result = energy.clean_reading({
+        "ahora": {"solar": "12", "red": "nan", "otro": 1, "coche_estado": "x" * 99, "coche_conectado": True},
+        "hoy": {"solar": None, "coche": 3}, "horas": {"solar": [1] * 24, "coche": [1]}, "desde": "<b>",
+    })
+    assert result == {
+        "ahora": {"solar": 12, "coche_estado": "x" * 40, "coche_conectado": True},
+        "hoy": {"coche": 3}, "periodo": {}, "horas": {"solar": [1] * 24}, "desde": None,
+    }
+
+
+@pytest.mark.parametrize(("text", "connected"), [
+    ("on", True), ("off", False), ("Charging", True), ("Connected", True), ("Disconnected", False),
+    ("not_connected", False), ("Available", False), ("No conectado", False), ("Preparing", True),
+])
+async def test_car_status(hass, text, connected):
+    hass.states.async_set("sensor.c", text)
+    entry = MockConfigEntry(options={"energy": {"car_status": "sensor.c"}})
+    reader = energy.EnergyReader(hass, entry, None)
+    assert reader.local["ahora"]["coche_conectado"] is connected
 
 
 async def test_each_server_saves_only_its_home(hass, naturgy):

@@ -24,6 +24,7 @@
 
 ![Vivienda con sus contratos, consumo y facturas](docs/vivienda.png)
 ![Amortización](docs/amortizacion.png)
+![Solar](docs/solar.png)
 </details>
 
 ## 📊 Qué muestra
@@ -36,6 +37,7 @@
 | 🔧 **Con caldera** | Cuota de mantenimiento («Servicios»), separada de la energía |
 | 🐷 **Monedero** | Saldo, total abonado, descontado y caducado, y movimientos |
 | 📈 **Amortización** | Cuánto has recuperado de la instalación y cuándo se paga |
+| ⚡ **Solar** | En directo: placas, red, batería, coche y viviendas, y la batería virtual estimada |
 
 ## 🚀 Instalación
 
@@ -84,6 +86,19 @@ En **Dispositivos y servicios → Naturgy → Configurar → Amortización de la
 - 🏠 **Bonificación del IBI**: cuota, porcentaje, años y primer año. Depende de cada ayuntamiento.
 
 Las ayudas cobradas se restan del coste. El ahorro del IBI se suma cada año. [Cómo se calcula](DOCS.md#amortización).
+
+## ⚡ Solar, en directo
+
+La pestaña **Solar** muestra lo que pasa ahora y lo que llevas hoy: producción, consumo de cada vivienda, energía del sol y de la red, excedentes, batería y cargador del coche.
+
+En **Dispositivos y servicios → Naturgy → Configurar → Energía solar en directo**, elige los sensores de tu inversor. Sirven los de **cualquier integración** (Huawei, FusionSolar, Shelly…). Si usas el panel de Energía de Home Assistant, ya aparecen los suyos. Rellena solo lo que tengas.
+
+La **batería virtual** suma lo acumulado en tus facturas y lo que exportas desde la última:
+
+- **En kWh:** lo exportado menos lo tomado de la red.
+- **En euros:** como lo hace la factura. El kWh exportado vale menos que el consumido, así que puede cargar menos de lo que sugieren los kWh.
+
+[Cómo se calcula](DOCS.md#-solar).
 
 ## 🔔 Aviso de fin de contrato
 
@@ -158,7 +173,7 @@ Los botones abren el Home Assistant que tengas guardado en [My Home Assistant](h
 5. Pega la dirección y el código, marca su vivienda y ponle nombre.
 6. En tu panel, **Editar → Añadir tarjeta → Ha-Naturgy Red**.
 
-Los datos de **amortización** llegan solos del servidor: no hay que volver a escribirlos.
+Los datos de **amortización** y los de la pestaña **Solar** llegan solos del servidor: no hay que volver a escribirlos.
 
 <a href="https://my.home-assistant.io/redirect/config_flow_start/?domain=naturgy_red"><img src="https://my.home-assistant.io/badges/config_flow_start.svg" alt="Añadir Naturgy Red"></a>
 

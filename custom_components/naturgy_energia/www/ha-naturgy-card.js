@@ -6,6 +6,8 @@
  */
 const DOMAIN = "naturgy_energia";
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+// Sensores de la pestaña Solar.
+const LIVE = ["energy_now", "virtual_battery_kwh", "virtual_battery_eur"];
 const FAMILY = { luz: ["Luz", "mdi:lightning-bolt"], gas: ["Gas", "mdi:fire"] };
 
 const STYLE = `
@@ -121,6 +123,35 @@ tfoot td { font-weight: 600; border-bottom: 0; }
 .warn { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--n-soft); font-size: .84rem; line-height: 1.4; }
 .warn ha-icon { color: var(--warning-color, #d28e05); flex: none; --mdc-icon-size: 20px; }
 .empty { text-align: center; padding: 36px 16px; color: var(--n-ink2); }
+.flow { position: relative; width: 100%; max-width: 480px; margin: 0 auto; aspect-ratio: 400 / 345; container-type: inline-size; }
+.flow svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.flow path { fill: none; stroke: var(--n-line); stroke-width: 2; }
+.flow path.on { stroke-width: 3; stroke-dasharray: 2 10; stroke-linecap: round; animation: n-flow 1.2s linear infinite; }
+@keyframes n-flow { to { stroke-dashoffset: -24; } }
+@media (prefers-reduced-motion: reduce) { .flow path.on { animation: none; stroke-dasharray: none; } }
+.node { position: absolute; width: 23%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid var(--c);
+  background: var(--n-bg); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; line-height: 1.15; }
+.node ha-icon { --mdc-icon-size: clamp(16px, 6cqw, 26px); color: var(--c); }
+.node b { font-size: clamp(.7rem, 3.6cqw, 1rem); font-weight: 600; white-space: nowrap; }
+.node small { font-size: clamp(.58rem, 2.6cqw, .74rem); color: var(--n-ink2); }
+.node .n { position: absolute; left: 50%; transform: translateX(-50%); bottom: 100%; margin-bottom: 6px; white-space: nowrap; max-width: 130%; overflow: hidden; text-overflow: ellipsis; }
+.node.low .n { bottom: auto; top: 100%; margin: 6px 0 0; }
+.seg2 { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.seg2 button { padding: 6px 12px; border-radius: 999px; font-size: .82rem; color: var(--n-ink2); border: 1px solid var(--n-line); }
+.seg2 button[aria-pressed="true"] { color: var(--n-ink); font-weight: 600; border-color: var(--n-1); }
+.use { display: grid; gap: 14px; }
+.use .r { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; margin-bottom: 6px; }
+.use .r b { font-weight: 600; }
+.split { display: flex; gap: 2px; height: 14px; border-radius: 6px; overflow: hidden; background: var(--n-soft); }
+.split i { min-width: 2px; }
+.use .d { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: .8rem; color: var(--n-ink2); }
+.use .d span { display: flex; align-items: center; gap: 6px; }
+.use .d i { width: 10px; height: 10px; border-radius: 3px; }
+.vb { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.vb .cell { position: relative; width: 74px; height: 112px; border: 3px solid var(--n-ink2); border-radius: 14px; padding: 4px; flex: none; display: flex; align-items: flex-end; }
+.vb .cell::before { content: ""; position: absolute; top: -11px; left: 22px; width: 24px; height: 8px; border-radius: 4px 4px 0 0; background: var(--n-ink2); }
+.vb .cell i { display: block; width: 100%; border-radius: 8px; background: var(--n-3); }
+.vb .x { flex: 1 1 200px; }
 @container (max-width: 420px) {
   .tiles { grid-template-columns: 1fr 1fr; }
   .tile .v { font-size: 1.2rem; }
@@ -166,6 +197,7 @@ class HaNaturgyCard extends HTMLElement {
     this._tab = "resumen";
     this._year = null;
     this._busy = false;
+    this._span = "hoy";
   }
 
   static getStubConfig() {
@@ -196,6 +228,11 @@ class HaNaturgyCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const own = Object.values(hass.entities || {}).filter((e) => e.platform === DOMAIN);
+    // Cambia cada pocos segundos: solo redibuja su pestaña, no toda la tarjeta.
+    const live = own.filter((e) => LIVE.includes(e.translation_key)).map((e) => hass.states[e.entity_id]);
+    const moved = live.some((s, i) => s !== this._live?.[i]) || live.length !== this._live?.length;
+    const first = !this._live?.some(Boolean) && live.some(Boolean);
+    this._live = live;
     // Solo se redibuja si cambia algo de la tarjeta.
     const seen = [
       hass.themes?.darkMode,
@@ -203,9 +240,18 @@ class HaNaturgyCard extends HTMLElement {
       ...own
         .filter((e) => e.translation_key === "solar_net_cost")
         .map((e) => hass.states[hass.states[e.entity_id]?.attributes.autoconsumo]),
-      ...own.flatMap((e) => [hass.states[e.entity_id], hass.devices?.[e.device_id]]),
+      ...own
+        .filter((e) => !LIVE.includes(e.translation_key))
+        .flatMap((e) => [hass.states[e.entity_id], hass.devices?.[e.device_id]]),
     ];
-    if (this._seen?.length === seen.length && seen.every((v, i) => v === this._seen[i])) return;
+    if (!first && this._seen?.length === seen.length && seen.every((v, i) => v === this._seen[i])) {
+      // Con un recuadro de datos abierto se espera al cambio siguiente.
+      if (moved && this._tab === "energia" && this._tip?.hidden) {
+        this._data = this._collect(own);
+        this._fill();
+      }
+      return;
+    }
     this._seen = seen;
     this.toggleAttribute("dark", Boolean(hass.themes?.darkMode));
     this._data = this._collect(own);
@@ -309,6 +355,7 @@ class HaNaturgyCard extends HTMLElement {
     const tabs = [["resumen", "Resumen"], ...homes.map((x) => [x.id, x.name])];
     if (account) tabs.push(["monedero", "Monedero"]);
     if (homes.some((x) => x.s.valoracion_year) || this._plant(account).coste) tabs.push(["solar", "Amortización"]);
+    if (homes.some((x) => x.s.valoracion_year) || account?.energy_now?.state.attributes.ahora) tabs.push(["energia", "Solar"]);
     if (!tabs.some(([id]) => id === this._tab)) this._tab = "resumen";
 
     this._tip = h("div", { class: "tip", hidden: true, role: "status" });
@@ -323,12 +370,19 @@ class HaNaturgyCard extends HTMLElement {
                 "aria-selected": String(id === this._tab),
                 onclick: () => this._go(id),
               }, name))),
-          this._yearPicker(years)),
-        h("div", { class: "body", role: "tabpanel" }, this._problems(), this._pending(), this._panel()));
+          // En directo no hay año que elegir.
+          this._tab !== "energia" && this._yearPicker(years)),
+        (this._body = h("div", { class: "body", role: "tabpanel" })));
+      this._fill();
     } else {
       card.append(h("div", { class: "empty" }, this._emptyText()));
     }
     this.shadowRoot.replaceChildren(h("style", {}, STYLE), card);
+  }
+
+  /** Dibuja el contenido de la pestaña. */
+  _fill() {
+    this._body.replaceChildren(...h("div", {}, this._problems(), this._pending(), this._panel()).childNodes);
   }
 
   _go(tab) {
@@ -410,6 +464,7 @@ class HaNaturgyCard extends HTMLElement {
   _panel() {
     if (this._tab === "monedero") return this._wallet();
     if (this._tab === "solar") return this._solar();
+    if (this._tab === "energia") return this._energy();
     const home = this._data.homes.find((x) => x.id === this._tab);
     return home ? this._home(home) : this._summary();
   }
@@ -676,6 +731,203 @@ class HaNaturgyCard extends HTMLElement {
     ];
   }
 
+  // ------------------------------------------------------------------- solar
+
+  /** Vatios en W o kW. */
+  _power(watts) {
+    if (typeof watts !== "number") return "–";
+    return Math.abs(watts) < 1000 ? this._format(watts, "W", 0) : this._format(watts / 1000, "kW", 2);
+  }
+
+  /** Reparto de la energía de la vivienda con placas. Null si falta un dato. */
+  _share(t) {
+    const known = (v) => typeof v === "number";
+    if (!known(t?.solar) || !known(t.importado) || !known(t.exportado)) return null;
+    const charged = t.carga || 0;
+    const battery = t.descarga || 0;
+    const exported = Math.min(t.exportado, t.solar + battery);
+    const direct = Math.max(t.solar - exported - charged, 0);
+    return { direct, battery, grid: t.importado, exported, charged, total: direct + battery + t.importado };
+  }
+
+  _energy() {
+    const found = this._data.account?.energy_now?.state.attributes;
+    if (!found?.ahora) {
+      return [h("div", { class: "warn" }, icon("mdi:information-outline"), h("span", {},
+        "Para ver la producción, elige los sensores de tu inversor en Dispositivos y servicios → Naturgy → Configurar → Energía solar en directo."))];
+    }
+    const home = found.vivienda || "Vivienda";
+    const other = found.otra_vivienda || "Otra vivienda";
+    return [
+      this._flow(found.ahora, home, other),
+      this._today(found),
+      this._homesUse(found, home, other),
+      this._virtual(found),
+    ];
+  }
+
+  /** Esquema con lo que pasa en este momento. */
+  _flow(now, name, otherName) {
+    const known = (v) => typeof v === "number";
+    const { solar, red: grid } = now;
+    const battery = known(now.bateria) ? now.bateria : null;
+    const hasBattery = battery !== null || known(now.bateria_pct);
+    const hasCar = known(now.coche) || now.coche_estado !== undefined;
+    const home = known(now.casa) ? now.casa : known(solar) && known(grid) ? Math.max(solar + grid + (battery || 0), 0) : null;
+    const exporting = known(grid) && grid < 0 ? -grid : 0;
+    const charging = battery < 0 ? -battery : 0;
+    const direct = known(solar) ? Math.max(solar - exporting - charging, 0) : 0;
+    const min = 10;
+
+    const at = { solar: [200, 70], red: [55, 165], casa: [345, 165], bateria: [200, 260], coche: [345, 285] };
+    const line = (d, on, color) => [d, on ? color : null];
+    const lines = [
+      line("M200 105 C200 165 240 165 300 165", direct > min, "var(--n-2)"),
+      line("M200 105 C200 165 160 165 100 165", exporting > min, "var(--n-2)"),
+      line("M100 165 L300 165", grid > min, "var(--n-1)"),
+      hasBattery && line("M200 105 L200 215", charging > min, "var(--n-2)"),
+      hasBattery && line("M200 215 C200 165 240 165 300 165", battery > min, "var(--n-3)"),
+      hasCar && line("M345 210 L345 240", now.coche > min, "var(--n-1)"),
+    ].filter(Boolean);
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 400 345");
+    svg.setAttribute("aria-hidden", "true");
+    const draw = (d, color) => {
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      if (color) {
+        path.setAttribute("class", "on");
+        // Al redibujar, el movimiento sigue por donde iba.
+        path.style.cssText = `stroke:${color};animation-delay:-${Date.now() % 1200}ms`;
+      }
+      svg.append(path);
+    };
+    lines.forEach(([d]) => draw(d, null));
+    lines.filter(([, color]) => color).forEach(([d, color]) => draw(d, color));
+
+    const node = (key, color, symbol, title, value, detail, low) =>
+      h("div", { class: low ? "node low" : "node", style: `--c:${color};left:${at[key][0] / 4}%;top:${(at[key][1] / 345) * 100}%` },
+        h("small", { class: "n" }, title), icon(symbol), h("b", {}, value), detail && h("small", {}, detail));
+    const car = now.coche > min ? "Cargando" : now.coche_conectado ? "Conectado" : now.coche_conectado === false ? "No conectado" : null;
+
+    const clean = known(home) && home > min && known(grid)
+      ? Math.max(0, Math.min(1, (home - Math.max(grid, 0) * (known(now.fosil) ? now.fosil / 100 : 1)) / home)) * 100
+      : null;
+    return h("div", {},
+      h("h3", {}, "Ahora"),
+      h("div", { class: "flow" }, svg,
+        node("solar", "var(--n-2)", "mdi:solar-power", "Placas", this._power(solar)),
+        node("red", "var(--n-1)", "mdi:transmission-tower", "Red", this._power(known(grid) ? Math.abs(grid) : null), !known(grid) ? null : grid < -min ? "exportando" : grid > min ? "consumiendo" : null),
+        node("casa", "var(--n-ink2)", "mdi:home", name, this._power(home)),
+        hasBattery && node("bateria", "var(--n-3)", "mdi:home-battery", "Batería", known(now.bateria_pct) ? this._format(now.bateria_pct, "%", 0) : this._power(Math.abs(battery)),
+          battery === null ? null : battery < -min ? `carga ${this._power(-battery)}` : battery > min ? `da ${this._power(battery)}` : "en reposo", true),
+        hasCar && node("coche", "var(--n-1)", "mdi:car-electric", "Coche", this._power(now.coche), car, true)),
+      h("div", { class: "tiles", style: "margin-top:14px" },
+        clean !== null && this._tile("Energía limpia ahora", this._format(clean, "%", 0), known(now.fosil) ? "Sol, batería y parte limpia de la red" : hasBattery ? "Del sol y la batería" : "Del sol", "mdi:leaf"),
+        known(now.otra) && this._tile(otherName, this._power(now.otra), "Consumo de la red, ahora", "mdi:home-outline"),
+        hasCar && this._tile("Coche", car || this._power(now.coche), now.coche_estado && !/^(on|off)$/.test(now.coche_estado) ? `Estado: ${now.coche_estado}` : null, "mdi:ev-station")));
+  }
+
+  /** Totales y gráficas por horas. */
+  _today(found) {
+    const { hoy: today, horas: hours } = found;
+    const share = this._share(today);
+    const known = (v) => typeof v === "number";
+    if (!Object.keys(today || {}).length) {
+      return h("p", { class: "note" }, "Para ver la energía de hoy, elige los contadores en kWh. Los datos llegan unos minutos después.");
+    }
+    const keys = [...Array(24).keys()];
+    const hour = keys.map((i) => this._share(Object.fromEntries(Object.entries(hours || {}).map(([k, v]) => [k, v[i]]))));
+    const bars = (title, series) => share && this._bars(title, keys, (k) => `${k}:00`, (k, i) => (i % 3 ? "" : String(k)),
+      new Map(keys.map((k) => [k, series.map((s) => hour[k]?.[s.key] || 0)])), series, "kWh");
+    const tile = (label, value, detail, symbol) => known(value) && this._tile(label, this._format(value, "kWh", 1), detail, symbol);
+    const battery = known(today.carga) || known(today.descarga);
+    return h("div", {},
+      h("h3", {}, "Hoy"),
+      h("div", { class: "tiles", style: "margin-bottom:18px" },
+        tile("Producción solar", today.solar, share && today.solar > 0 ? `${this._format(((share.direct + share.charged) / today.solar) * 100, "%", 0)} aprovechado en casa` : null, "mdi:solar-power"),
+        tile("Exportado a la red", today.exportado, "Excedentes", "mdi:transmission-tower-export"),
+        tile("Tomado de la red", today.importado, null, "mdi:transmission-tower-import"),
+        share && tile("Consumo de la vivienda", share.total, share.total > 0 ? `${this._format(((share.direct + share.battery) / share.total) * 100, "%", 0)} ${battery ? "del sol y la batería" : "del sol"}` : null, "mdi:home-lightning-bolt"),
+        tile("Batería", today.carga, known(today.descarga) ? `Cargado. Ha dado ${this._format(today.descarga, "kWh", 1)}` : "Cargado", "mdi:home-battery"),
+        tile("Coche", today.coche, "Cargado", "mdi:car-electric")),
+      bars("Producción solar de hoy, por horas", [
+        { key: "direct", name: "Consumida en casa", color: "var(--n-2)" },
+        battery && { key: "charged", name: "A la batería", color: "var(--n-3)" },
+        { key: "exported", name: "Exportada", color: "var(--n-1)" },
+      ].filter(Boolean)),
+      h("div", { style: "height:18px" }),
+      bars("Consumo de hoy, por horas", [
+        { key: "direct", name: "Del sol", color: "var(--n-2)" },
+        battery && { key: "battery", name: "De la batería", color: "var(--n-3)" },
+        { key: "grid", name: "De la red", color: "var(--n-1)" },
+      ].filter(Boolean)));
+  }
+
+  /** De dónde sale lo que consume cada vivienda. */
+  _homesUse(found, name, otherName) {
+    const total = this._span === "periodo" ? found.periodo : found.hoy;
+    const share = this._share(total);
+    const others = this._data.homes.filter((x) => x.name !== name && x.s.last_consumption_luz);
+    const month = others.find((x) => x.name === otherName)?.s.last_consumption_luz.state;
+    const kwh = (v) => this._format(v, "kWh", 1);
+    const row = (title, value, parts) => h("div", {},
+      h("div", { class: "r" }, h("b", {}, title), h("span", {}, kwh(value))),
+      h("div", { class: "split", role: "img", "aria-label": parts.map((p) => `${p[0]}: ${kwh(p[1])}`).join(", ") },
+        parts.filter((p) => p[1] > 0).map((p) => h("i", { style: `flex:${p[1]} 1 0;background:${p[2]}` }))),
+      h("div", { class: "d" }, parts.map((p) => h("span", {}, h("i", { style: `background:${p[2]}` }), `${p[0]}: ${kwh(p[1])}`))));
+    const button = (id, text) => h("button", { "aria-pressed": String(this._span === id), onclick: () => { this._span = id; this._fill(); } }, text);
+    const rows = [
+      share && row(name, share.total, [
+        ["Del sol", share.direct, "var(--n-2)"],
+        ...(share.battery ? [["De la batería", share.battery, "var(--n-3)"]] : []),
+        ["De la red", share.grid, "var(--n-1)"],
+      ]),
+      typeof total?.otra === "number" && row(otherName, total.otra, [["De la red", total.otra, "var(--n-1)"]]),
+      share && row("Excedentes a la red", share.exported, [["Exportado", share.exported, "var(--n-1)"]]),
+    ].filter(Boolean);
+    if (!rows.length) return null;
+    return h("div", {},
+      h("h3", {}, "Consumo de las viviendas"),
+      h("div", { class: "seg2" }, button("hoy", "Hoy"), button("periodo", `Desde el ${this._date(found.desde)}, sin facturar`)),
+      h("div", { class: "use" }, rows),
+      typeof total?.otra !== "number" && found.otra_vivienda && h("p", { class: "note" },
+        `Para ver ${otherName}, elige su contador en Energía solar en directo.`,
+        month && Number.isFinite(Number.parseFloat(month.state)) ? ` Último mes según Naturgy: ${this._format(Number.parseFloat(month.state), "kWh", 0)}.` : ""));
+  }
+
+  /** Lo acumulado según las facturas y lo que se suma desde la última. */
+  _virtual(found) {
+    const b = found.bateria_virtual;
+    if (!b || (b.total_kwh === null && b.saldo === null)) return null;
+    const t = found.periodo || {};
+    const kwh = (v) => this._format(v, "kWh", 0);
+    const live = b.periodo_kwh !== null;
+    const left = live && t.exportado > 0 ? (b.periodo_kwh / t.exportado) * 100 : 0;
+    const price = (v) => this._format(v, "€/kWh", 4);
+    return h("div", {},
+      h("h3", {}, "Batería virtual"),
+      h("div", { class: "vb" },
+        h("div", { class: "cell", role: "img", "aria-label": `Queda el ${this._format(left, "%", 0)} de lo exportado en este periodo` }, h("i", { style: `height:${left}%` })),
+        h("div", { class: "x hero" },
+          h("div", { class: "l" }, "Acumulado en kWh, estimado"),
+          h("div", { class: "v" }, kwh(b.total_kwh)),
+          h("p", { class: "note" }, live
+            ? `Desde el ${this._date(found.desde)}: ${kwh(t.exportado)} exportados menos ${kwh(t.importado)} tomados de la red = ${kwh(b.periodo_kwh)}.`
+            : "Para sumar lo que exportas ahora, elige los contadores de la red en kWh."))),
+      h("div", { class: "tiles", style: "margin-top:14px" },
+        this._tile("Según tus facturas", kwh(b.facturas_kwh), b.primera ? `Desde el ${this._date(b.primera)}, ${b.facturas} facturas` : "Sin facturas con excedentes", "mdi:file-document-outline"),
+        live && this._tile("Se está acumulando", `+${kwh(b.periodo_kwh)}`, "Sin facturar todavía", "mdi:battery-plus-variant"),
+        this._tile("Saldo real en Naturgy", this._format(b.saldo, "€"), "Última lectura", "mdi:piggy-bank"),
+        b.periodo_eur !== null && this._tile("Se cargaría ahora", `+${this._format(b.periodo_eur, "€")}`, b.previsto_eur === null ? null : `Saldo previsto: ${this._format(b.previsto_eur, "€")}`, "mdi:cash-plus")),
+      h("p", { class: "note" },
+        "Los kWh son una estimación y no restan lo que ya has gastado del monedero. ",
+        b.precio_exportado !== null && b.precio_consumido !== null
+          ? `Naturgy hace la cuenta en euros: cada kWh exportado vale ${price(b.precio_exportado)} y cada kWh de la red cuesta ${price(b.precio_consumido)}. Por eso puede cargar menos de lo que sugieren los kWh.`
+          : "Naturgy hace la cuenta en euros, no en kWh."));
+  }
+
   // ---------------------------------------------------------------- gráficos
 
   /** Columnas apiladas por mes, o por año al ver todo el histórico. */
@@ -692,11 +944,17 @@ class HaNaturgyCard extends HTMLElement {
     });
     if (!groups.size) return null;
     const keys = [...groups.keys()].sort();
+    const every = Math.ceil(keys.length / 12);
+    const label = (k) => (byYear ? k : monthName(`${k}-01`));
+    const short = (k, i) => (i % every ? "" : byYear ? k : label(k).slice(0, 3));
+    return this._bars(title.replace("{mes}", byYear ? "año" : "mes"), keys, label, short, groups, series, unit);
+  }
+
+  /** Columnas apiladas. groups tiene los valores de cada columna. */
+  _bars(title, keys, label, short, groups, series, unit) {
     const height = (values) => values.reduce((t, v) => t + Math.max(v, 0), 0);
     const ticks = scale(Math.max(...keys.map((k) => height(groups.get(k))), 1));
     const top = ticks.at(-1);
-    const every = Math.ceil(keys.length / 12);
-    const label = (k) => (byYear ? k : monthName(`${k}-01`));
 
     const columns = keys.map((k) => {
       const values = groups.get(k);
@@ -710,13 +968,13 @@ class HaNaturgyCard extends HTMLElement {
       }, series.map((s, i) => values[i] > 0 &&
         h("div", { class: i === last ? "seg end" : "seg", style: `height:${(values[i] / top) * 100}%;background-color:${s.color}` })));
     });
-    return h("div", {}, h("h3", {}, title.replace("{mes}", byYear ? "año" : "mes")),
+    return h("div", {}, h("h3", {}, title),
       series.length > 1 && h("div", { class: "legend" }, series.map((s) => h("span", {}, h("i", { style: `background:${s.color}` }), s.name))),
       h("div", { class: "plot" },
         h("div", { class: "axis", "aria-hidden": "true" }, ticks.map((t) =>
-          h("span", { style: `bottom:${(t / top) * 100}%` }, this._format(t, t === top ? unit : "", top < 4 ? 1 : 0)))),
+          h("span", { style: `bottom:${(t / top) * 100}%` }, this._format(t, t === top ? unit : "", top < 4 ? ((ticks[1] * 10) % 1 ? 2 : 1) : 0)))),
         h("div", { class: "cols" }, ticks.map((t) => h("div", { class: "grid", style: `bottom:${(t / top) * 100}%` })), columns),
-        h("div", { class: "names", "aria-hidden": "true" }, keys.map((k, i) => h("span", {}, i % every ? "" : byYear ? k : label(k).slice(0, 3))))));
+        h("div", { class: "names", "aria-hidden": "true" }, keys.map((k, i) => h("span", {}, short(k, i))))));
   }
 
   _showTip(column, title, series, values, unit) {

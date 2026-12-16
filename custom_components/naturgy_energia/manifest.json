@@ -1,7 +1,7 @@
 {
   "domain": "naturgy_energia",
   "name": "Naturgy Energía (no oficial)",
-  "after_dependencies": ["backup"],
+  "after_dependencies": ["backup", "energy", "recorder"],
   "categories": ["energy.meters_monitoring", "energy.solar_batteries"],
   "codeowners": ["@DIAZGZA"],
   "config_flow": true,
@@ -11,5 +11,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/DIAZGZA/Ha-Naturgy/issues",
   "requirements": ["pypdf>=6.0.0"],
-  "version": "0.4.3"
+  "version": "0.5.0"
 }

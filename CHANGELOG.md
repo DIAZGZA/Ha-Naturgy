@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 0.5.0 · 16/12/2026
+
+- **Nuevo:** pestaña **Solar** con la producción, la red, la batería, el cargador del coche y el consumo de las viviendas, en directo y por horas.
+- **Nuevo:** los sensores se eligen en **Configurar → Energía solar en directo**, de cualquier integración. Si usas el panel de Energía, ya aparecen los suyos.
+- **Nuevo:** batería virtual estimada en kWh y en euros, con tus facturas y lo que exportas desde la última.
+- **Nuevo:** tres sensores: producción solar ahora, batería virtual estimada y saldo previsto.
+
 ## 0.4.3 · 16/12/2026
 
 - **Corregido:** en el móvil o con la tarjeta estrecha, la pestaña **Amortización** quedaba escondida. Ahora las pestañas que no caben pasan a otra línea.

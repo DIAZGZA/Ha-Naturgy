@@ -85,6 +85,7 @@
         "title": "Naturgy",
         "menu_options": {
           "homes": "Viviendas, nombres y frecuencia",
+          "energy": "Energía solar en directo",
           "solar": "Amortización de las placas"
         }
       },
@@ -129,6 +130,73 @@
           "solar_ibi_years": "Los que te han concedido. Si la pides tarde pueden ser menos",
           "solar_ibi_from": "Por ejemplo, 2027"
         }
+      },
+      "energy": {
+        "title": "Energía solar en directo",
+        "description": "Elige los sensores de tu inversor y de tus contadores. Sirven los de cualquier integración. Si usas el panel de Energía de Home Assistant, ya aparecen los suyos.\n\nTodo es opcional: rellena solo lo que tengas.",
+        "sections": {
+          "sun": {
+            "name": "☀️ Placas solares",
+            "data": {
+              "solar_power": "Potencia que producen ahora",
+              "solar_total": "Energía producida (contador en kWh)"
+            },
+            "data_description": {
+              "solar_total": "Vale el total acumulado o el de hoy"
+            }
+          },
+          "grid": {
+            "name": "🔌 Red de la vivienda con placas",
+            "data": {
+              "grid_power": "Potencia de la red",
+              "grid_inverted": "Invertir: este sensor es positivo al exportar",
+              "grid_export_power": "Potencia exportada, si es otro sensor",
+              "grid_import": "Energía tomada de la red (contador en kWh)",
+              "grid_export": "Energía exportada a la red (contador en kWh)",
+              "grid_fossil": "Energía fósil de la red (%)"
+            },
+            "data_description": {
+              "grid_power": "Debe ser positivo al consumir de la red. En muchos inversores Huawei es al revés: activa Invertir",
+              "grid_import": "Hace falta, con el exportado, para estimar la batería virtual",
+              "grid_fossil": "Opcional. Lo da, por ejemplo, la integración Electricity Maps"
+            }
+          },
+          "house": {
+            "name": "🏠 Viviendas",
+            "data": {
+              "home_power": "Potencia que consume la vivienda con placas",
+              "other_power": "Potencia que consume la otra vivienda",
+              "other_total": "Energía que consume la otra vivienda (contador en kWh)"
+            },
+            "data_description": {
+              "home_power": "Si lo dejas vacío, se calcula"
+            }
+          },
+          "battery": {
+            "name": "🔋 Batería",
+            "data": {
+              "battery_power": "Potencia de la batería",
+              "battery_inverted": "Invertir: este sensor es positivo al cargar",
+              "battery_soc": "Nivel de carga (%)",
+              "battery_charge": "Energía cargada (contador en kWh)",
+              "battery_discharge": "Energía descargada (contador en kWh)"
+            },
+            "data_description": {
+              "battery_power": "Debe ser positivo al descargar"
+            }
+          },
+          "car": {
+            "name": "🚗 Cargador del coche",
+            "data": {
+              "car_power": "Potencia de carga",
+              "car_total": "Energía cargada (contador en kWh)",
+              "car_status": "Estado del cargador"
+            },
+            "data_description": {
+              "car_status": "Para saber si el coche está conectado"
+            }
+          }
+        }
       }
     },
     "abort": {
@@ -139,7 +207,8 @@
       "ibi_year": "Escribe el año completo, por ejemplo 2027",
       "grant_state": "Indica si la ayuda está solicitada o cobrada",
       "cost_missing": "Falta el coste de la instalación",
-      "aid_too_high": "Las ayudas superan el coste de la instalación"
+      "aid_too_high": "Las ayudas superan el coste de la instalación",
+      "no_statistics": "Uno de los contadores en kWh no guarda estadísticas. Elige otro sensor que se pueda usar en el panel de Energía"
     }
   },
   "entity": {
@@ -214,6 +283,15 @@
       },
       "solar_net_cost": {
         "name": "Coste de las placas sin ayudas"
+      },
+      "energy_now": {
+        "name": "Producción solar ahora"
+      },
+      "virtual_battery_kwh": {
+        "name": "Batería virtual estimada"
+      },
+      "virtual_battery_eur": {
+        "name": "Saldo previsto de la batería virtual"
       }
     }
   },

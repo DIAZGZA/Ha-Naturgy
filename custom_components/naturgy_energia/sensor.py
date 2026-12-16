@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, FAMILIES
 from .coordinator import NaturgyConfigEntry, NaturgyCoordinator
+from .energy import async_setup_energy
 from .solar import solar_sensors
 from .stats import (
     contract_info,
@@ -290,6 +291,7 @@ async def async_setup_entry(
         if new:
             async_add_entities(new)
 
+    async_setup_energy(entry, async_add_entities)
     add_homes()
     entry.async_on_unload(coordinator.async_add_listener(add_homes))
 

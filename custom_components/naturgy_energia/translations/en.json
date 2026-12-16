@@ -85,6 +85,7 @@
         "title": "Naturgy",
         "menu_options": {
           "homes": "Homes, names and frequency",
+          "energy": "Live solar energy",
           "solar": "Solar panel payback"
         }
       },
@@ -129,6 +130,73 @@
           "solar_ibi_years": "The years you were granted. Applying late can mean fewer",
           "solar_ibi_from": "For example, 2027"
         }
+      },
+      "energy": {
+        "title": "Live solar energy",
+        "description": "Choose the sensors of your inverter and meters. They can come from any integration. If you use the Home Assistant Energy dashboard, its sensors are already filled in.\n\nEverything is optional: fill in only what you have.",
+        "sections": {
+          "sun": {
+            "name": "☀️ Solar panels",
+            "data": {
+              "solar_power": "Power produced now",
+              "solar_total": "Energy produced (kWh meter)"
+            },
+            "data_description": {
+              "solar_total": "Either the running total or today's"
+            }
+          },
+          "grid": {
+            "name": "🔌 Grid at the home with panels",
+            "data": {
+              "grid_power": "Grid power",
+              "grid_inverted": "Invert: this sensor is positive when exporting",
+              "grid_export_power": "Exported power, if it is a separate sensor",
+              "grid_import": "Energy taken from the grid (kWh meter)",
+              "grid_export": "Energy exported to the grid (kWh meter)",
+              "grid_fossil": "Fossil energy in the grid (%)"
+            },
+            "data_description": {
+              "grid_power": "It must be positive when using the grid. On many Huawei inverters it is the other way round: turn on Invert",
+              "grid_import": "Needed, with the exported energy, to estimate the virtual battery",
+              "grid_fossil": "Optional. The Electricity Maps integration provides it, for example"
+            }
+          },
+          "house": {
+            "name": "🏠 Homes",
+            "data": {
+              "home_power": "Power used by the home with panels",
+              "other_power": "Power used by the other home",
+              "other_total": "Energy used by the other home (kWh meter)"
+            },
+            "data_description": {
+              "home_power": "If empty, it is calculated"
+            }
+          },
+          "battery": {
+            "name": "🔋 Battery",
+            "data": {
+              "battery_power": "Battery power",
+              "battery_inverted": "Invert: this sensor is positive when charging",
+              "battery_soc": "Charge level (%)",
+              "battery_charge": "Energy charged (kWh meter)",
+              "battery_discharge": "Energy discharged (kWh meter)"
+            },
+            "data_description": {
+              "battery_power": "It must be positive when discharging"
+            }
+          },
+          "car": {
+            "name": "🚗 Car charger",
+            "data": {
+              "car_power": "Charging power",
+              "car_total": "Energy charged (kWh meter)",
+              "car_status": "Charger status"
+            },
+            "data_description": {
+              "car_status": "To know whether the car is plugged in"
+            }
+          }
+        }
       }
     },
     "abort": {
@@ -139,7 +207,8 @@
       "ibi_year": "Enter the full year, for example 2027",
       "grant_state": "Say whether the grant is requested or paid",
       "cost_missing": "The installation cost is missing",
-      "aid_too_high": "The aid is higher than the installation cost"
+      "aid_too_high": "The aid is higher than the installation cost",
+      "no_statistics": "One of the kWh meters does not keep statistics. Choose a sensor that can be used in the Energy dashboard"
     }
   },
   "entity": {
@@ -214,6 +283,15 @@
       },
       "solar_net_cost": {
         "name": "Solar panel cost after aid"
+      },
+      "energy_now": {
+        "name": "Solar production now"
+      },
+      "virtual_battery_kwh": {
+        "name": "Estimated virtual battery"
+      },
+      "virtual_battery_eur": {
+        "name": "Expected virtual battery balance"
       }
     }
   },
