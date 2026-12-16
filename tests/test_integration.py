@@ -28,9 +28,11 @@ SOLAR = [
     "Valoración excedentes -300,00 kWh x 0,060000 €/kWh -18,00 €",
     "Subtotal Compensación Excedentes -10,80 €",
     "Importe a cargar en la Batería Virtual 7,20 €",
+    "Impuesto electricidad 10,00 € x 5,000000 % 0,50 €",
+    "IVA (20%) 10,00 € x 20% 2,00 €",
     "Total a pagar 5,00 €",
 ]
-BOILER = ["Total consumo 1.200,5 kWh", "Uso Batería Virtual -20,00 €", "Servicios 9,95 €"]
+BOILER = ["Total consumo 1.200,5 kWh", "Uso Batería Virtual -20,00 €", "Servicios 10,00 €", "IVA (21%) 10,00 € x 21% 2,10 €"]
 
 
 def make_pdf(lines):
@@ -72,7 +74,8 @@ def product(family, number):
 def invoice(number, family, contract, amount):
     return {
         "invoiceId": number,
-        "billingDate": f"{YEAR}-01-03",
+        "issuedDate": f"{YEAR}-01-03",
+        "billingDate": f"{YEAR - 1}-12-30",
         "amount": amount,
         "pdfDocumentId": f"doc{number}",
         "productInvoiceRelationList": [
@@ -235,7 +238,7 @@ async def test_values(hass, naturgy):
     assert float(value(hass, entry, "wallet_used_total", "S2").state) == 6.6
     assert float(value(hass, entry, "wallet_used_year", "S2").state) == 0
     names = [s.name for s in hass.states.async_all("sensor")]
-    assert len(names) == len(set(names)) == 5 + 8 + 5 + 5
+    assert len(names) == len(set(names)) == 5 + 8 + 5 + 6
     assert naturgy.calls[-1] == "logout"
     assert {p.parent.name for p in naturgy.folder.rglob("*.pdf")} == {
         "luz", "gas",
@@ -246,9 +249,11 @@ async def test_invoice_breakdown(hass, naturgy):
     entry = await setup(hass)
     for key, expected in {
         "excedentes_kwh": 300, "valoracion": 18, "compensacion": 10.8, "carga_bateria": 7.2,
+        # 10,80 x 1,05 x 1,20 + 7,20
+        "ahorro_excedentes": 20.81,
     }.items():
         assert float(value(hass, entry, f"{key}_year", "S2").state) == expected
-    assert float(value(hass, entry, "servicios_year", "S1").state) == 9.95
+    assert float(value(hass, entry, "servicios_iva_year", "S1").state) == 12.1
     row = value(hass, entry, "gas_last_invoice", "S1").attributes["facturas"][0]
     assert (row["uso_bateria"], row["consumo_kwh"], row["valoracion"]) == (20, 1200.5, None)
     details = (await async_get_config_entry_diagnostics(hass, entry))["desglose_pdf"]
@@ -380,13 +385,17 @@ async def test_config_and_options_flow(hass, naturgy):
     assert naturgy.calls[-1] == "logout"
     schema = result["data_schema"]
     assert schema({}) == {"homes": ["S1", "S2"]}
-    result = await flow.async_configure(result["flow_id"], {"homes": ["S2"]})
+    result = await flow.async_configure(
+        result["flow_id"], {"homes": ["S2"], "name_2": " La Casita "}
+    )
     assert result["type"] == "create_entry"
-    assert result["options"] == {"homes": ["S2"]}
+    assert result["options"] == {"homes": ["S2"], "names": {"S2": "La Casita"}}
     assert result["data"] == CREDENTIALS
     await hass.async_block_till_done(wait_background_tasks=True)
     entry = result["result"]
     assert "12345678" not in entry.unique_id + entry.title
+    assert (naturgy.folder / f"la_casita/{YEAR}/luz/{YEAR}-01_F3.pdf").exists()
+    assert "Naturgy La Casita" in value(hass, entry, "luz_last_invoice", "S2").name
 
     again = await flow.async_init(DOMAIN, context={"source": "user"})
     again = await flow.async_configure(again["flow_id"], CREDENTIALS)
@@ -397,15 +406,15 @@ async def test_config_and_options_flow(hass, naturgy):
         options["flow_id"], {"homes": []}
     )
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert entry.options == {"homes": []}
+    assert entry.options == {"homes": [], "names": {}}
 
 
 async def test_each_server_saves_only_its_home(hass, naturgy):
     entry = await setup(hass, options={"homes": ["S2"]})
     saved = [p.relative_to(naturgy.folder).as_posix() for p in naturgy.folder.rglob("*.pdf")]
-    assert saved == [f"huesca/luz/{YEAR}-01_F3.pdf"]
+    assert saved == [f"huesca/{YEAR}/luz/{YEAR}-01_F3.pdf"]
     # Los totales siguen incluyendo la otra vivienda.
-    assert float(value(hass, entry, "servicios_year", "S1").state) == 9.95
+    assert float(value(hass, entry, "servicios_iva_year", "S1").state) == 12.1
     assert float(value(hass, entry, "valoracion_year", "S2").state) == 18
 
 
@@ -427,6 +436,24 @@ async def test_no_home_selected_saves_nothing(hass, naturgy):
     entry = await setup(hass, options={"homes": []})
     assert not naturgy.folder.exists()
     assert float(value(hass, entry, "valoracion_year", "S2").state) == 18
+
+
+async def test_card_and_pdf_access(hass, naturgy, hass_client, hass_client_no_auth):
+    entry = await setup(hass, options={"homes": ["S2"]})
+    rows = value(hass, entry, "luz_last_invoice", "S2").attributes["facturas"]
+    url = rows[0]["pdf"]
+    assert value(hass, entry, "luz_last_invoice", "S1").attributes["facturas"][0]["pdf"] is None
+    client, stranger = await hass_client(), await hass_client_no_auth()
+    response = await client.get(url)
+    assert response.status == 200
+    assert response.content_type == "application/pdf"
+    assert await response.read() == PDFS["docF3"]
+    assert (await stranger.get(url)).status == 401
+    folder = url.removesuffix("F3")
+    for bad in ("F3x", "F1", "..%2F..%2Fsecrets.yaml"):
+        assert (await client.get(folder + bad)).status in (400, 404)
+    assert (await stranger.get("/naturgy_energia/ha-naturgy-card.js")).status == 200
+    assert (await stranger.get("/naturgy_energia/icon.png")).status == 200
 
 
 async def test_diagnostics_have_no_personal_data(hass, naturgy):

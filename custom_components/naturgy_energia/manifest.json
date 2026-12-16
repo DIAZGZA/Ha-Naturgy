@@ -3,6 +3,7 @@
   "name": "Naturgy Energía (no oficial)",
   "codeowners": ["@DIAZGZA"],
   "config_flow": true,
+  "dependencies": ["frontend", "http"],
   "documentation": "https://github.com/DIAZGZA/Ha-Naturgy",
   "integration_type": "service",
   "iot_class": "cloud_polling",

@@ -25,7 +25,7 @@ from pypdf import PdfReader
 from .api import _num, iso_date
 
 # Súbelo al cambiar los patrones, para que se vuelvan a leer los PDF guardados.
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 
 _N = r"(-?\s?[0-9][0-9.,]*)"
 _FLAGS = re.IGNORECASE | re.MULTILINE
@@ -41,7 +41,10 @@ PATTERNS = {
     "consumo_kwh": rf"Total\s+consumo\s+{_N}\s*kWh",
     "energia": rf"Subtotal\s+Energ[íi]a\s+Demandada\s+{_N}\s*€",
     "precio_kwh": rf"Consumo\s+electricidad\s+[0-9.,]+\s*kWh\s*x\s*{_N}\s*€/kWh",
+    "iva_pct": rf"IVA\s*\(\s*{_N}\s*%\s*\)",
+    "iee_pct": rf"Impuesto\s+electricidad\s+[0-9.,]+\s*€\s*x\s*{_N}\s*%",
 }
+_ISSUED = re.compile(r"Fecha\s+de\s+emisi[óo]n\s*:?\s*(\d\d/\d\d/\d{4})", re.IGNORECASE)
 _PERIOD = re.compile(
     r"Per[íi]odo\s+(?:electricidad|gas)\s+del\s+(\S{10})\s+al\s+(\S{10})", re.IGNORECASE
 )
@@ -66,6 +69,20 @@ def parse_text(text: str) -> dict[str, Any]:
         # Con dos precios en el mismo periodo, el precio medio.
         values["precio_kwh"] = round(values["energia"] / values["consumo_kwh"], 6)
 
+    vat = None if values["iva_pct"] is None else 1 + values["iva_pct"] / 100
+    taxes = None
+    if vat and values["iee_pct"] is not None:
+        taxes = vat * (1 + values["iee_pct"] / 100)
+    values["servicios_iva"] = _times(values["servicios"], vat, 2)
+    values["precio_final"] = _times(values["precio_kwh"], taxes, 6)
+    # La compensación se resta antes de impuestos; el monedero, al final.
+    compensated = _times(compensated, taxes, 2)
+    values["ahorro_excedentes"] = (
+        None if compensated is None else round(compensated + (values["carga_bateria"] or 0), 2)
+    )
+
+    issued = _ISSUED.search(text)
+    values["emision"] = iso_date(issued.group(1)) if issued else None
     period = _PERIOD.search(text)
     values["desde"] = iso_date(period.group(1)) if period else None
     values["hasta"] = iso_date(period.group(2)) if period else None
@@ -77,6 +94,10 @@ def parse_text(text: str) -> dict[str, Any]:
         if _RELEVANT.search(line) and re.search(r"\d\s*(?:€|kWh)", line)
     ][:12]
     return values
+
+
+def _times(value: float | None, factor: float | None, digits: int) -> float | None:
+    return None if value is None or factor is None else round(value * factor, digits)
 
 
 def parse_file(source: Path | BytesIO) -> dict[str, Any]:

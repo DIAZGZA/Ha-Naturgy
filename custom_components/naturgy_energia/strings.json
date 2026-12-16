@@ -17,10 +17,17 @@
         "title": "Homes on this server",
         "description": "Choose which homes save their PDF invoices on this Home Assistant. The figures for every home are always shown.",
         "data": {
-          "homes": "Save invoices for"
+          "homes": "Save invoices for",
+          "name_1": "Name of home 1",
+          "name_2": "Name of home 2",
+          "name_3": "Name of home 3",
+          "name_4": "Name of home 4",
+          "name_5": "Name of home 5",
+          "name_6": "Name of home 6"
         },
         "data_description": {
-          "homes": "If you have one Home Assistant per home, select only its own"
+          "homes": "If you have one Home Assistant per home, select only its own",
+          "name_1": "Short name, such as the town. It is used on the dashboard and in the invoices folder"
         }
       },
       "reauth_confirm": {
@@ -47,10 +54,17 @@
       "init": {
         "title": "Homes on this server",
         "data": {
-          "homes": "Save invoices for"
+          "homes": "Save invoices for",
+          "name_1": "Name of home 1",
+          "name_2": "Name of home 2",
+          "name_3": "Name of home 3",
+          "name_4": "Name of home 4",
+          "name_5": "Name of home 5",
+          "name_6": "Name of home 6"
         },
         "data_description": {
-          "homes": "Applied on the next reading. Invoices that are already saved are not deleted"
+          "homes": "Applied on the next reading. Invoices that are already saved are not deleted",
+          "name_1": "Short name, such as the town. It is used on the dashboard and in the invoices folder"
         }
       }
     },
@@ -95,9 +109,6 @@
       "carga_bateria_year": {
         "name": "Added to the wallet this year"
       },
-      "servicios_year": {
-        "name": "Boiler maintenance this year"
-      },
       "wallet_used_year": {
         "name": "Wallet discount this year"
       },
@@ -118,6 +129,12 @@
       },
       "last_update": {
         "name": "Last reading"
+      },
+      "ahorro_excedentes_year": {
+        "name": "Surplus savings with taxes this year"
+      },
+      "servicios_iva_year": {
+        "name": "Boiler maintenance with VAT this year"
       }
     }
   },

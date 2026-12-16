@@ -17,10 +17,17 @@
         "title": "Viviendas de este servidor",
         "description": "Elige qué viviendas guardan sus facturas en PDF en este Home Assistant. Los datos de todas se muestran siempre.",
         "data": {
-          "homes": "Guardar las facturas de"
+          "homes": "Guardar las facturas de",
+          "name_1": "Nombre de la vivienda 1",
+          "name_2": "Nombre de la vivienda 2",
+          "name_3": "Nombre de la vivienda 3",
+          "name_4": "Nombre de la vivienda 4",
+          "name_5": "Nombre de la vivienda 5",
+          "name_6": "Nombre de la vivienda 6"
         },
         "data_description": {
-          "homes": "Si tienes un Home Assistant en cada casa, marca solo la suya"
+          "homes": "Si tienes un Home Assistant en cada casa, marca solo la suya",
+          "name_1": "Nombre corto, como el del barrio. Se usa en el panel y en la carpeta de las facturas"
         }
       },
       "reauth_confirm": {
@@ -47,10 +54,17 @@
       "init": {
         "title": "Viviendas de este servidor",
         "data": {
-          "homes": "Guardar las facturas de"
+          "homes": "Guardar las facturas de",
+          "name_1": "Nombre de la vivienda 1",
+          "name_2": "Nombre de la vivienda 2",
+          "name_3": "Nombre de la vivienda 3",
+          "name_4": "Nombre de la vivienda 4",
+          "name_5": "Nombre de la vivienda 5",
+          "name_6": "Nombre de la vivienda 6"
         },
         "data_description": {
-          "homes": "Se aplica en la siguiente lectura. Las facturas ya guardadas no se borran"
+          "homes": "Se aplica en la siguiente lectura. Las facturas ya guardadas no se borran",
+          "name_1": "Nombre corto, como el del barrio. Se usa en el panel y en la carpeta de las facturas"
         }
       }
     },
@@ -95,9 +109,6 @@
       "carga_bateria_year": {
         "name": "Cargado en el monedero este año"
       },
-      "servicios_year": {
-        "name": "Mantenimiento de la caldera este año"
-      },
       "wallet_used_year": {
         "name": "Descontado del monedero este año"
       },
@@ -118,6 +129,12 @@
       },
       "last_update": {
         "name": "Última lectura"
+      },
+      "ahorro_excedentes_year": {
+        "name": "Ahorro por excedentes con impuestos este año"
+      },
+      "servicios_iva_year": {
+        "name": "Mantenimiento de la caldera con IVA este año"
       }
     }
   },

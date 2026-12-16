@@ -36,7 +36,7 @@ from .api import (
     NaturgyUnavailableError,
     normalize_user,
 )
-from .const import CONF_HOMES, DOMAIN, FAMILIES
+from .const import CONF_HOMES, CONF_NAMES, DOMAIN, FAMILIES, MAX_NAMES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,7 +50,7 @@ REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD})
 
 
 def homes_schema(supplies: list[dict[str, Any]], chosen: list[str] | None) -> vol.Schema:
-    """Lista de viviendas con sus servicios. Al principio, todas marcadas."""
+    """Viviendas con sus servicios, todas marcadas al principio, y sus nombres."""
     options = []
     for supply in supplies:
         families = {p["family"] for p in supply["products"] if p["active"]}
@@ -62,7 +62,25 @@ def homes_schema(supplies: list[dict[str, Any]], chosen: list[str] | None) -> vo
     selector = SelectSelector(
         SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
     )
-    return vol.Schema({vol.Required(CONF_HOMES, default=default): selector})
+    fields: dict[Any, Any] = {vol.Required(CONF_HOMES, default=default): selector}
+    for number, supply in enumerate(supplies[:MAX_NAMES], 1):
+        key = vol.Optional(
+            f"name_{number}", description={"suggested_value": supply["name"]}
+        )
+        fields[key] = TextSelector()
+    return vol.Schema(fields)
+
+
+def homes_options(
+    supplies: list[dict[str, Any]], user_input: dict[str, Any]
+) -> dict[str, Any]:
+    """Opciones a partir del formulario."""
+    names = {
+        supply["id"]: name
+        for number, supply in enumerate(supplies[:MAX_NAMES], 1)
+        if (name := user_input.get(f"name_{number}", "").strip())
+    }
+    return {CONF_HOMES: user_input[CONF_HOMES], CONF_NAMES: names}
 
 
 class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -126,7 +144,9 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
         """Qué viviendas guardan sus facturas en este servidor."""
         if user_input is not None:
             return self.async_create_entry(
-                title="Naturgy", data=self._data, options=user_input
+                title="Naturgy",
+                data=self._data,
+                options=homes_options(self._supplies, user_input),
             )
         return self.async_show_form(
             step_id="homes", data_schema=homes_schema(self._supplies, None)
@@ -167,14 +187,15 @@ class NaturgyOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Única pantalla de opciones."""
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
         coordinator = getattr(self.config_entry, "runtime_data", None)
         if not coordinator or not coordinator.data:
             return self.async_abort(reason="no_data")
+        supplies = coordinator.data["viviendas"]
+        if user_input is not None:
+            return self.async_create_entry(data=homes_options(supplies, user_input))
         return self.async_show_form(
             step_id="init",
             data_schema=homes_schema(
-                coordinator.data["viviendas"], self.config_entry.options.get(CONF_HOMES)
+                supplies, self.config_entry.options.get(CONF_HOMES)
             ),
         )

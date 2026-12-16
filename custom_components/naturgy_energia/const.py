@@ -6,6 +6,9 @@ DOMAIN = "naturgy_energia"
 
 # Viviendas cuyas facturas se guardan aquí. Sin definir: todas.
 CONF_HOMES = "homes"
+# Nombres elegidos por el usuario: {vivienda: nombre}.
+CONF_NAMES = "names"
+MAX_NAMES = 6
 PDF_FOLDER = "naturgy_facturas"
 MAX_PDFS_PER_REFRESH = 12
 

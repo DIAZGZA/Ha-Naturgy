@@ -432,7 +432,7 @@ def parse_invoice(raw: dict[str, Any], supply: dict[str, Any]) -> dict[str, Any]
         "id": invoice_id,
         "supply": supply["id"],
         "family": family.lower() if family else None,
-        "date": iso_date(raw.get("billingDate") or raw.get("issuedDate")),
+        "date": iso_date(raw.get("issuedDate") or raw.get("billingDate")),
         "start": iso_date(
             raw.get("periodFrom") or raw.get("periodStart") or raw.get("startDate")
         ),

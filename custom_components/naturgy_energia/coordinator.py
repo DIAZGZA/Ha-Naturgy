@@ -22,6 +22,7 @@ from homeassistant.util import dt as dt_util, slugify
 from .api import NaturgyAuthError, NaturgyBlockedError, NaturgyClient, NaturgyError
 from .const import (
     CONF_HOMES,
+    CONF_NAMES,
     DOMAIN,
     FAMILIES,
     MAX_PDFS_PER_REFRESH,
@@ -63,6 +64,13 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
     async def async_load(self) -> None:
         """Recupera los datos guardados, para no consultar en cada reinicio."""
         self.data = await self._store.async_load()
+        if self.data:
+            self._apply_names(self.data["viviendas"])
+
+    def _apply_names(self, supplies: list[dict[str, Any]]) -> None:
+        names = self.config_entry.options.get(CONF_NAMES, {})
+        for supply in supplies:
+            supply["name"] = names.get(supply["id"]) or supply["name"]
 
     @property
     def is_fresh(self) -> bool:
@@ -141,6 +149,7 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         await client.login(entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD])
         try:
             supplies = await client.supplies()
+            self._apply_names(supplies)
             invoices = await section(
                 "facturas", client.invoices(supplies), previous.get("facturas")
             )
@@ -165,7 +174,7 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             movements = await section(
                 "movimientos", client.battery_movements(), previous.get("movimientos")
             )
-            details = await self._read_pdfs(
+            details, files = await self._read_pdfs(
                 client, supplies, invoices or [], previous.get("detalle", {}), problems
             )
         finally:
@@ -176,6 +185,8 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
             "viviendas": supplies,
             "facturas": invoices,
             "detalle": details,
+            "archivos": files,
+            "cuenta": entry.entry_id,
             "consumo": consumption,
             "monedero": battery,
             "movimientos": movements,
@@ -190,11 +201,11 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         invoices: list[dict[str, Any]],
         previous: dict[str, dict[str, Any]],
         problems: dict[str, str],
-    ) -> dict[str, dict[str, Any]]:
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
         """Lee el desglose de todas las facturas y guarda las de las viviendas elegidas.
 
         Las demás se leen en memoria, para que los totales sean los de toda la cuenta.
-        Se descargan unas pocas cada vez.
+        Se descargan unas pocas cada vez. Devuelve el desglose y los archivos guardados.
         """
         names = {s["id"]: s["name"] for s in supplies}
         chosen = self.config_entry.options.get(CONF_HOMES, list(names))
@@ -203,11 +214,15 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         for invoice in invoices:
             if not invoice["pdf"] or invoice["supply"] not in chosen:
                 continue
+            # vivienda/año de emisión/servicio/mes_factura.pdf
+            issued = invoice["date"] or "sin-fecha"
             safe_id = re.sub(r"[^A-Za-z0-9_-]+", "_", invoice["id"])[:60]
-            home = slugify(names.get(invoice["supply"], "vivienda"))
-            month = (invoice["date"] or "sin-fecha")[:7]
             paths[invoice["id"]] = (
-                root / home / (invoice["family"] or "otros") / f"{month}_{safe_id}.pdf"
+                root
+                / slugify(names.get(invoice["supply"], "vivienda"))
+                / (issued[:4] if invoice["date"] else issued)
+                / (invoice["family"] or "otros")
+                / f"{issued[:7]}_{safe_id}.pdf"
             )
 
         details, missing = await self.hass.async_add_executor_job(
@@ -228,13 +243,19 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
                 details[invoice["id"]] = await self.hass.async_add_executor_job(
                     _process, content, paths.get(invoice["id"])
                 )
+                missing.discard(invoice["id"])
             except (NaturgyError, OSError) as err:
                 # Los PDF son un extra: si fallan, los datos leídos siguen valiendo.
                 reason = str(err) if isinstance(err, NaturgyError) else type(err).__name__
                 _LOGGER.warning("No se pudo leer una factura en PDF: %s", reason)
                 problems["pdf"] = reason
                 break
-        return details
+        files = {
+            key: path.relative_to(root).as_posix()
+            for key, path in paths.items()
+            if key not in missing
+        }
+        return details, files
 
 
 def _read_saved(

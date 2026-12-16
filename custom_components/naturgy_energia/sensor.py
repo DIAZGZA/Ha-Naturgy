@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -34,7 +35,9 @@ DETAIL_FIELDS = (
     "compensacion",
     "carga_bateria",
     "uso_bateria",
-    "servicios",
+    "servicios_iva",
+    "precio_final",
+    "ahorro_excedentes",
 )
 
 
@@ -62,6 +65,9 @@ def _invoice_row(data: dict[str, Any], invoice: dict[str, Any]) -> dict[str, Any
         "hasta": invoice["end"] or detail.get("hasta"),
         "importe": invoice["amount"],
         **{k: detail.get(k) for k in DETAIL_FIELDS},
+        "pdf": f"/api/{DOMAIN}/pdf/{data['cuenta']}/{quote(invoice['id'], safe='')}"
+        if invoice["id"] in data["archivos"]
+        else None,
     }
 
 
@@ -170,7 +176,7 @@ DETAIL_SENSORS = tuple(
         },
         **(ENERGY if field == "excedentes_kwh" else EURO),
     )
-    for field in ("excedentes_kwh", "valoracion", "compensacion", "carga_bateria", "servicios")
+    for field in ("excedentes_kwh", "valoracion", "compensacion", "carga_bateria", "ahorro_excedentes", "servicios_iva")
 )
 
 ACCOUNT_SENSORS = (
