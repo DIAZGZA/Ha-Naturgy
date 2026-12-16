@@ -24,7 +24,7 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(f"/{DOMAIN}/{CARD}", str(here / "www" / CARD), False),
-            StaticPathConfig(f"/{DOMAIN}/icon.png", str(here / "brand" / "icon.png"), True),
+            StaticPathConfig(f"/{DOMAIN}/symbol.png", str(here / "www" / "symbol.png"), True),
         ]
     )
     version = (await async_get_integration(hass, DOMAIN)).version

@@ -363,7 +363,7 @@ class HaNaturgyCard extends HTMLElement {
       ? `Última lectura: ${new Date(read).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })}`
       : "Sin lecturas todavía";
     return h("div", { class: "head" },
-      h("img", { class: "logo", src: `/${DOMAIN}/icon.png`, alt: "" }),
+      h("img", { class: "logo", src: `/${DOMAIN}/symbol.png`, alt: "" }),
       h("div", { class: "t" }, h("h2", {}, this._config.title || "Mis facturas de energía"), h("small", {}, when)),
       account?.refresh &&
         h("button", {

@@ -15,7 +15,7 @@
 </p>
 
 > [!WARNING]
-> **Proyecto no oficial, sin relación con Naturgy.** El nombre y el logotipo pertenecen a su propietario. Naturgy no publica esta API: puede cambiar o dejar de funcionar sin aviso.
+> **Proyecto no oficial, sin relación con Naturgy.** La marca Naturgy pertenece a su propietario. Naturgy no publica esta API: puede cambiar o dejar de funcionar sin aviso.
 
 ![Tarjeta de Ha-Naturgy, con datos inventados](docs/tarjeta.png)
 

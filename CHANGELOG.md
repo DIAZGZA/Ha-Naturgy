@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 0.4.1 · 16/12/2026
+
+- **Cambio:** icono y logotipo propios, en lugar de los de Naturgy.
+
 ## 0.4.0 · 16/12/2026
 
 - **Nuevo:** los datos de las placas se ponen al configurar la integración, en **Configurar → Amortización de las placas**.

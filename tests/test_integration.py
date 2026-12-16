@@ -657,7 +657,7 @@ async def test_card_and_pdf_access(hass, naturgy, hass_client, hass_client_no_au
     for bad in ("F3x", "F1", "..%2F..%2Fsecrets.yaml"):
         assert (await client.get(folder + bad)).status in (400, 404)
     assert (await stranger.get("/naturgy_energia/ha-naturgy-card.js")).status == 200
-    assert (await stranger.get("/naturgy_energia/icon.png")).status == 200
+    assert (await stranger.get("/naturgy_energia/symbol.png")).status == 200
 
 
 async def test_diagnostics_have_no_personal_data(hass, naturgy):
