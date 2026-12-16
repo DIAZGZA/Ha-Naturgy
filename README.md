@@ -44,7 +44,7 @@ Necesita Home Assistant 2026.10 o posterior.
 1. Pulsa **Abrir en HACS** (arriba), añade el repositorio y descárgalo.
 2. Reinicia Home Assistant.
 3. Pulsa **Añadir la integración**. Escribe el DNI con la letra y la contraseña de la web de Naturgy.
-4. Marca qué viviendas guardan sus facturas en ese servidor y ponles un nombre corto. Arriba verás la dirección de cada número.
+4. Marca qué viviendas guardan sus facturas en ese servidor y **ponles el nombre que quieras**. Arriba verás la dirección de cada número.
 
 <details>
 <summary>Instalación a mano</summary>

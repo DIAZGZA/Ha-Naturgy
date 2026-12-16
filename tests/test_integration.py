@@ -37,7 +37,7 @@ SOLAR = [
     "Impuesto electricidad 10,00 € x 5,000000 % 0,50 €",
     "IVA (20%) 10,00 € x 20% 2,00 €",
     "Total a pagar 5,00 €",
-    "Fecha final de contrato: 17/07/2031",
+    "Fecha final de contrato: 22/08/2031",
 ]
 BOILER = ["Total consumo 1.200,5 kWh", "Uso Batería Virtual -20,00 €", "Servicios 10,00 €", "IVA (21%) 10,00 € x 21% 2,10 €"]
 
@@ -273,7 +273,7 @@ async def test_invoice_breakdown(hass, naturgy):
 async def test_contract_details(hass, naturgy):
     entry = await setup(hass)
     solar = value(hass, entry, "luz_contract_end", "S2")
-    assert (solar.state, solar.attributes["cups"]) == ("2031-07-17", "ES0021")
+    assert (solar.state, solar.attributes["cups"]) == ("2031-08-22", "ES0021")
     assert (solar.attributes["servicio"], solar.attributes["vivienda"]) == ("Luz", "Huesca")
     assert value(hass, entry, "gas_contract_end", "S1").state == "2030-01-31"
     assert value(hass, entry, "luz_contract_end", "S1").state == "unknown"
@@ -314,12 +314,12 @@ async def test_contract_notice(hass, naturgy, freezer):
         "⏳ Días restantes: 62",
     ]
     assert await run("2029-12-01") == 1
-    # La luz termina el 17/07/2031. El 17/05 estaba apagado: avisa el 20/05.
-    assert await run("2031-05-16") == 1
-    assert await run("2031-05-20") == 2
+    # La luz termina el 22/08/2031. El 22/06 estaba apagado: avisa el 25/06.
+    assert await run("2031-06-21") == 1
+    assert await run("2031-06-25") == 2
     assert "Luz de Huesca" in calls[1].data["message"]
     assert "Gas" not in calls[1].data["message"]
-    assert await run("2031-06-20") == 2
+    assert await run("2031-07-25") == 2
     await hass.services.async_call(
         "automation", "turn_off", {"entity_id": "all"}, blocking=True
     )
@@ -408,8 +408,8 @@ def test_real_layouts():
     assert (no_charge["desde"], no_charge["hasta"]) == ("2025-11-01", "2025-11-30")
 
     two_prices = parse_text(
-        "Del 01/07/2025 al 17/07/2025 50 kWh x 0,100000 €/kWh 5,00 €\n"
-        "Del 18/07/2025 al 31/07/2025 50 kWh x 0,200000 €/kWh 10,00 €\n"
+        "Del 01/07/2025 al 12/07/2025 50 kWh x 0,100000 €/kWh 5,00 €\n"
+        "Del 13/07/2025 al 31/07/2025 50 kWh x 0,200000 €/kWh 10,00 €\n"
         "Subtotal Energía Demandada 15,00 €\n"
         "Valoración excedentes -500 kWh x 0,060000 €/kWh -30,00 €\n"
         "Importe a cargar en la Batería Virtual 15,00 €\n"

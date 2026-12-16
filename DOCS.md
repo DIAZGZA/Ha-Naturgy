@@ -10,7 +10,7 @@ Se hace en **Ajustes → Dispositivos y servicios**. El DNI y la contraseña son
 |---|---|
 | **Guardar las facturas de** | Viviendas cuyos PDF se guardan en este servidor. Los datos de todas se muestran siempre |
 | **Cada cuánto consultar Naturgy** | Mensual (cada 30 días, la recomendada), semanal o diaria |
-| **Nombre de la vivienda** | Nombre corto para el panel y para la carpeta de las facturas |
+| **Nombre de la vivienda** | El que tú quieras, por ejemplo «Piso» o «Casa de campo». Se usa en el panel, en los avisos y en la carpeta de las facturas. Si lo dejas vacío, se usa la localidad o la calle de tu contrato |
 
 Arriba del formulario aparece la dirección y los servicios de cada número. Úsalo para no cruzar los nombres:
 
