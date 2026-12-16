@@ -37,13 +37,42 @@
         "data": {
           "password": "Password"
         }
+      },
+      "solar": {
+        "title": "Solar panel payback",
+        "description": "Used to work out when the installation pays for itself. Everything is optional: leave it empty if you have no panels.\n\nThe property tax (IBI) discount depends on each town council. Example: in Zaragoza, the 2026 bylaw sets 50% for 5 years.",
+        "data": {
+          "solar_cost": "Installation cost, including VAT",
+          "solar_start": "Start-up date",
+          "solar_self": "Self-consumption sensor",
+          "solar_grant_state": "Public grant for the installation",
+          "solar_grant": "Public grant amount",
+          "solar_tax": "Income tax deduction",
+          "solar_ibi": "Yearly property tax (IBI), before the discount",
+          "solar_ibi_percent": "Property tax discount",
+          "solar_ibi_years": "Years of property tax discount",
+          "solar_ibi_from": "First year with the property tax discount"
+        },
+        "data_description": {
+          "solar_cost": "The total you paid, without subtracting any aid",
+          "solar_self": "Solar kWh used at home since the beginning, not today's",
+          "solar_grant_state": "From the State or your region. It only counts once it has been paid",
+          "solar_tax": "Total refunded by the tax office for the panels, adding up all years",
+          "solar_ibi_years": "The years you were granted. Applying late can mean fewer",
+          "solar_ibi_from": "For example, 2027"
+        }
       }
     },
     "error": {
       "invalid_auth": "Naturgy rejected the DNI or the password",
       "blocked": "Naturgy blocked the request. Wait an hour before trying again",
       "cannot_connect": "Cannot connect to Naturgy",
-      "api_changed": "Naturgy sent an unexpected response. Check the log"
+      "api_changed": "Naturgy sent an unexpected response. Check the log",
+      "ibi_incomplete": "The property tax needs all four values: amount, percentage, years and first year",
+      "ibi_year": "Enter the full year, for example 2027",
+      "grant_state": "Say whether the grant is requested or paid",
+      "cost_missing": "The installation cost is missing",
+      "aid_too_high": "The aid is higher than the installation cost"
     },
     "abort": {
       "already_configured": "This account is already configured",
@@ -53,6 +82,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "Naturgy",
+        "menu_options": {
+          "homes": "Homes, names and frequency",
+          "solar": "Solar panel payback"
+        }
+      },
+      "homes": {
         "title": "Homes on this server",
         "data": {
           "homes": "Save invoices for",
@@ -69,10 +105,41 @@
           "name_1": "Short name, such as the town. It is used on the dashboard and in the invoices folder"
         },
         "description": "Your homes, by number:\n\n{homes_list}"
+      },
+      "solar": {
+        "title": "Solar panel payback",
+        "description": "Used to work out when the installation pays for itself. Everything is optional: leave it empty if you have no panels.\n\nThe property tax (IBI) discount depends on each town council. Example: in Zaragoza, the 2026 bylaw sets 50% for 5 years.",
+        "data": {
+          "solar_cost": "Installation cost, including VAT",
+          "solar_start": "Start-up date",
+          "solar_self": "Self-consumption sensor",
+          "solar_grant_state": "Public grant for the installation",
+          "solar_grant": "Public grant amount",
+          "solar_tax": "Income tax deduction",
+          "solar_ibi": "Yearly property tax (IBI), before the discount",
+          "solar_ibi_percent": "Property tax discount",
+          "solar_ibi_years": "Years of property tax discount",
+          "solar_ibi_from": "First year with the property tax discount"
+        },
+        "data_description": {
+          "solar_cost": "The total you paid, without subtracting any aid",
+          "solar_self": "Solar kWh used at home since the beginning, not today's",
+          "solar_grant_state": "From the State or your region. It only counts once it has been paid",
+          "solar_tax": "Total refunded by the tax office for the panels, adding up all years",
+          "solar_ibi_years": "The years you were granted. Applying late can mean fewer",
+          "solar_ibi_from": "For example, 2027"
+        }
       }
     },
     "abort": {
       "no_data": "Naturgy data has not been read yet. Try again in a few minutes"
+    },
+    "error": {
+      "ibi_incomplete": "The property tax needs all four values: amount, percentage, years and first year",
+      "ibi_year": "Enter the full year, for example 2027",
+      "grant_state": "Say whether the grant is requested or paid",
+      "cost_missing": "The installation cost is missing",
+      "aid_too_high": "The aid is higher than the installation cost"
     }
   },
   "entity": {
@@ -144,6 +211,9 @@
       },
       "contract_end_gas": {
         "name": "Gas contract end"
+      },
+      "solar_net_cost": {
+        "name": "Solar panel cost after aid"
       }
     }
   },
@@ -164,6 +234,13 @@
         "monthly": "Once a month (every 30 days)",
         "weekly": "Once a week",
         "daily": "Once a day"
+      }
+    },
+    "solar_grant_state": {
+      "options": {
+        "none": "Not requested",
+        "asked": "Requested, not paid yet",
+        "paid": "Paid"
       }
     }
   },

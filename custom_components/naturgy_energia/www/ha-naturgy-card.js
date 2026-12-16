@@ -172,25 +172,9 @@ class HaNaturgyCard extends HTMLElement {
   }
 
   static getConfigForm() {
-    const labels = {
-      title: "Título",
-      coste: "Coste de la instalación solar, ya descontadas las ayudas (€)",
-      fecha_inicio: "Fecha de puesta en marcha",
-      autoconsumo: "Energía solar consumida en casa desde el inicio",
-    };
-    const helpers = {
-      autoconsumo:
-        "Sensor en kWh que acumula el autoconsumo, por ejemplo de FusionSolar. Sin él, la amortización solo cuenta los excedentes.",
-    };
     return {
-      schema: [
-        { name: "title", selector: { text: {} } },
-        { name: "coste", selector: { number: { min: 0, mode: "box", unit_of_measurement: "€" } } },
-        { name: "fecha_inicio", selector: { date: {} } },
-        { name: "autoconsumo", selector: { entity: { domain: "sensor", device_class: "energy" } } },
-      ],
-      computeLabel: (field) => labels[field.name],
-      computeHelper: (field) => helpers[field.name],
+      schema: [{ name: "title", selector: { text: {} } }],
+      computeLabel: () => "Título",
     };
   }
 
@@ -215,6 +199,9 @@ class HaNaturgyCard extends HTMLElement {
     const seen = [
       hass.themes?.darkMode,
       hass.states[this._config.autoconsumo],
+      ...own
+        .filter((e) => e.translation_key === "solar_net_cost")
+        .map((e) => hass.states[hass.states[e.entity_id]?.attributes.autoconsumo]),
       ...own.flatMap((e) => [hass.states[e.entity_id], hass.devices?.[e.device_id]]),
     ];
     if (this._seen?.length === seen.length && seen.every((v, i) => v === this._seen[i])) return;
@@ -320,7 +307,7 @@ class HaNaturgyCard extends HTMLElement {
     }
     const tabs = [["resumen", "Resumen"], ...homes.map((x) => [x.id, x.name])];
     if (account) tabs.push(["monedero", "Monedero"]);
-    if (homes.some((x) => x.s.valoracion_year) || this._config.coste) tabs.push(["solar", "Amortización"]);
+    if (homes.some((x) => x.s.valoracion_year) || this._plant(account).coste) tabs.push(["solar", "Amortización"]);
     if (!tabs.some(([id]) => id === this._tab)) this._tab = "resumen";
 
     const scroll = this.shadowRoot.querySelector(".tabs")?.scrollLeft || 0;
@@ -612,9 +599,42 @@ class HaNaturgyCard extends HTMLElement {
     ];
   }
 
-  _solar() {
+  /** Datos de las placas: los de la integración o, si no hay, los de la tarjeta. */
+  _plant(account) {
+    const saved = account?.solar_net_cost?.state;
+    if (saved) return { ...saved.attributes, neto: Number.parseFloat(saved.state) || 0 };
     const cost = Number(this._config.coste) || 0;
-    const start = this._config.fecha_inicio ? new Date(this._config.fecha_inicio) : null;
+    return {
+      coste: cost,
+      neto: cost,
+      fecha_inicio: this._config.fecha_inicio,
+      autoconsumo: this._config.autoconsumo,
+      ayuda_cobrada: 0,
+      ayuda_pendiente: 0,
+      deduccion_renta: 0,
+      ibi_ahorro_anual: 0,
+      ibi_anios: [],
+    };
+  }
+
+  /** Mes en que se termina de recuperar: ritmo mensual más el IBI de cada enero. */
+  _payback(left, yearly, plant) {
+    if (!left) return null;
+    const when = new Date();
+    when.setDate(1);
+    for (let month = 0; month < 600; month += 1) {
+      when.setMonth(when.getMonth() + 1);
+      left -= yearly / 12;
+      if (when.getMonth() === 0 && plant.ibi_anios.includes(when.getFullYear())) left -= plant.ibi_ahorro_anual;
+      if (left <= 0) return when;
+    }
+    return null;
+  }
+
+  _solar() {
+    const plant = this._plant(this._data.account);
+    const cost = plant.neto;
+    const start = plant.fecha_inicio ? new Date(plant.fecha_inicio) : null;
     const solar = this._data.homes.filter((x) => x.s.valoracion_year);
     const rows = solar
       .flatMap((x) => x.rows)
@@ -622,13 +642,16 @@ class HaNaturgyCard extends HTMLElement {
       .sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
     const surplus = solar.reduce((t, x) => t + (x.s.ahorro_excedentes_year?.state.attributes.total_historico || 0), 0);
 
-    const self = this._hass.states[this._config.autoconsumo];
+    const self = this._hass.states[plant.autoconsumo];
     const factor = { Wh: 0.001, kWh: 1, MWh: 1000 }[self?.attributes.unit_of_measurement] ?? 1;
     const kwh = self && Number.isFinite(Number.parseFloat(self.state)) ? Number.parseFloat(self.state) * factor : null;
     const priced = rows.filter((r) => r.precio_final).slice(0, 12);
     const price = priced.length ? sum(priced, "precio_final") / priced.length : null;
     const own = kwh !== null && price !== null ? kwh * price : null;
-    const total = surplus + (own || 0);
+    const ibiYears = plant.ibi_anios.filter((y) => y <= new Date().getFullYear()).length;
+    const ibi = ibiYears * plant.ibi_ahorro_anual;
+    const total = surplus + (own || 0) + ibi;
+    const aid = plant.ayuda_cobrada + plant.deduccion_renta;
 
     // Ritmo anual: 12 últimas facturas más la media diaria de autoconsumo.
     const days = start ? (Date.now() - start) / 864e5 : 0;
@@ -636,23 +659,26 @@ class HaNaturgyCard extends HTMLElement {
       ? sum(rows.slice(0, 12), "ahorro_excedentes") + (own === null ? 0 : (own / days) * 365)
       : null;
     const left = Math.max(cost - total, 0);
-    const end = yearly ? new Date(Date.now() + (left / yearly) * 365 * 864e5) : null;
+    const end = yearly ? this._payback(left, yearly, plant) : null;
     const percent = cost ? Math.min((total / cost) * 100, 100) : 0;
     const first = rows.at(-1);
 
     return [
-      cost
+      plant.coste
         ? h("div", { class: "hero" },
             h("div", { class: "l" }, "Instalación amortizada"),
-            h("div", { class: "v" }, this._format(percent, "%", 1)),
-            h("div", { class: "meter", role: "img", "aria-label": `${this._format(percent, "%", 1)} amortizado` }, h("i", { style: `width:${percent}%` })),
+            h("div", { class: "v" }, this._format(cost ? percent : 100, "%", 1)),
+            h("div", { class: "meter", role: "img", "aria-label": `${this._format(cost ? percent : 100, "%", 1)} amortizado` }, h("i", { style: `width:${cost ? percent : 100}%` })),
             h("div", { class: "ends" }, h("span", {}, `${this._format(total, "€")} recuperados`), h("span", {}, `de ${this._format(cost, "€")}`)))
-        : h("div", { class: "warn" }, icon("mdi:information-outline"), h("span", {}, "Para ver la amortización, edita la tarjeta e indica el coste de la instalación.")),
+        : h("div", { class: "warn" }, icon("mdi:information-outline"), h("span", {}, "Para ver la amortización, indica el coste de las placas en Dispositivos y servicios → Naturgy → Configurar.")),
       h("div", { class: "tiles" },
         this._tile("Ahorro por excedentes", this._format(surplus, "€"), "Con impuestos", "mdi:transmission-tower-export"),
         this._tile("Ahorro por autoconsumo", this._format(own, "€"), own === null ? "Falta elegir el sensor" : `${this._format(kwh, "kWh")} a ${this._format(price, "€/kWh", 3)}`, "mdi:home-lightning-bolt"),
+        plant.ibi_ahorro_anual > 0 && this._tile("Ahorro en el IBI", this._format(ibi, "€"), `${ibiYears} de ${plant.ibi_anios.length} años, ${this._format(plant.ibi_ahorro_anual, "€")} al año`, "mdi:city"),
+        aid > 0 && this._tile("Ayudas descontadas", this._format(aid, "€"), `Coste inicial: ${this._format(plant.coste, "€")}`, "mdi:hand-coin"),
         cost > 0 && this._tile("Falta por recuperar", this._format(left, "€"), null, "mdi:flag-checkered"),
-        cost > 0 && this._tile("Se amortiza hacia", !left ? "Ya está" : end ? `${MONTHS[end.getMonth()]} ${end.getFullYear()}` : "–", end || !left ? "Al ritmo actual" : "Hacen falta 12 facturas leídas", "mdi:calendar-check")),
+        cost > 0 && this._tile("Se amortiza hacia", !left ? "Ya está" : end ? `${MONTHS[end.getMonth()]} ${end.getFullYear()}` : "–", end || !left ? "Al ritmo actual" : yearly ? "Más de 50 años" : "Hacen falta 12 facturas leídas", "mdi:calendar-check")),
+      plant.ayuda_pendiente > 0 && h("div", { class: "warn" }, icon("mdi:clock-outline"), h("span", {}, `Tienes una ayuda de ${this._format(plant.ayuda_pendiente, "€")} solicitada. Se descontará cuando la marques como cobrada.`)),
       this._chart("Ahorro por excedentes, por {mes} de consumo", [
         { name: "Ahorro", color: "var(--n-1)", points: rows.filter((r) => this._inYear(r.fecha)).map((r) => [r.hasta || r.fecha, r.ahorro_excedentes]) },
       ], "€"),

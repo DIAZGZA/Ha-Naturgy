@@ -523,9 +523,11 @@ async def test_config_and_options_flow(hass, naturgy):
     result = await flow.async_configure(
         result["flow_id"], {"homes": ["S2"], "name_2": " La Casita "}
     )
+    assert result["step_id"] == "solar"
+    result = await flow.async_configure(result["flow_id"], {})
     assert result["type"] == "create_entry"
     assert result["options"] == {
-        "homes": ["S2"], "frequency": "monthly", "names": {"S2": "La Casita"}
+        "homes": ["S2"], "frequency": "monthly", "names": {"S2": "La Casita"}, "solar": {},
     }
     assert result["data"]["password"] != "secreta"
     assert await async_decrypt(hass, result["data"]["password"]) == "secreta"
@@ -539,13 +541,49 @@ async def test_config_and_options_flow(hass, naturgy):
     again = await flow.async_configure(again["flow_id"], CREDENTIALS)
     assert again["reason"] == "already_configured"
 
-    options = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(
-        options["flow_id"], {"homes": [], "frequency": "weekly"}
-    )
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert entry.options == {"homes": [], "frequency": "weekly", "names": {}}
+    assert entry.options["solar"] == {}
+    await change(hass, entry, "solar", {"solar_cost": 5000})
+    await change(hass, entry, "homes", {"homes": [], "frequency": "weekly"})
+    assert entry.options == {
+        "homes": [], "frequency": "weekly", "names": {}, "solar": {"solar_cost": 5000},
+    }
     assert entry.runtime_data.update_interval <= timedelta(days=7)
+
+
+async def change(hass, entry, step, values):
+    """Cambia una pantalla de las opciones."""
+    options = hass.config_entries.options
+    flow = await options.async_init(entry.entry_id)
+    flow = await options.async_configure(flow["flow_id"], {"next_step_id": step})
+    result = await options.async_configure(flow["flow_id"], values)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+async def test_solar_aid(hass, naturgy):
+    """Las ayudas cobradas reducen el coste, y el IBI va a los datos de la tarjeta."""
+    entry = await setup(hass)
+    ibi = {"solar_ibi": 400, "solar_ibi_percent": 50, "solar_ibi_years": 3, "solar_ibi_from": 2030}
+    for values, error in (
+        ({"solar_grant": 100}, {"solar_grant_state": "grant_state"}),
+        ({"solar_tax": 100}, {"solar_cost": "cost_missing"}),
+        ({"solar_cost": 900, "solar_ibi": 400}, {"base": "ibi_incomplete"}),
+        ({"solar_cost": 900, **ibi, "solar_ibi_from": 27}, {"solar_ibi_from": "ibi_year"}),
+        ({"solar_cost": 900, "solar_tax": 901}, {"base": "aid_too_high"}),
+    ):
+        assert (await change(hass, entry, "solar", values))["errors"] == error
+    values = {"solar_cost": 6000, "solar_tax": 500, "solar_grant": 1000, "solar_grant_state": "asked", **ibi}
+    await change(hass, entry, "solar", values)
+    cost = value(hass, entry, "solar_net_cost")
+    assert float(cost.state) == 5500
+    assert cost.attributes["ayuda_pendiente"] == 1000
+    assert cost.attributes["ibi_ahorro_anual"] == 200
+    assert cost.attributes["ibi_anios"] == [2030, 2031, 2032]
+    await change(hass, entry, "solar", {**values, "solar_grant_state": "paid"})
+    assert float(value(hass, entry, "solar_net_cost").state) == 4500
+    # Vaciar el formulario retira los datos.
+    await change(hass, entry, "solar", {})
+    assert entry.options["solar"] == {}
 
 
 async def test_each_server_saves_only_its_home(hass, naturgy):

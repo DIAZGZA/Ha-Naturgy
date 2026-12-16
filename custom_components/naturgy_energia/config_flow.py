@@ -47,6 +47,7 @@ from .const import (
     MAX_NAMES,
 )
 from .secret import async_encrypt
+from .solar import CONF_SOLAR, solar_errors, solar_schema
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -131,6 +132,7 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
         """Datos que pasan de una pantalla a la siguiente."""
         self._data: dict[str, str] = {}
         self._supplies: list[dict[str, Any]] = []
+        self._options: dict[str, Any] = {}
 
     async def _check(self, username: str, password: str) -> dict[str, str]:
         """Prueba la entrada una sola vez y lee las viviendas."""
@@ -184,15 +186,27 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Qué viviendas guardan sus facturas en este servidor."""
         if user_input is not None:
-            return self.async_create_entry(
-                title="Naturgy",
-                data=self._data,
-                options=homes_options(self._supplies, user_input),
-            )
+            self._options = homes_options(self._supplies, user_input)
+            return await self.async_step_solar()
         return self.async_show_form(
             step_id="homes",
             data_schema=homes_schema(self._supplies),
             description_placeholders=homes_list(self._supplies),
+        )
+
+    async def async_step_solar(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Coste y ayudas de las placas. Se puede dejar vacío."""
+        errors = solar_errors(user_input or {})
+        if user_input is not None and not errors:
+            return self.async_create_entry(
+                title="Naturgy",
+                data=self._data,
+                options={**self._options, CONF_SOLAR: user_input},
+            )
+        return self.async_show_form(
+            step_id="solar", data_schema=solar_schema(user_input or {}), errors=errors
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -227,20 +241,41 @@ class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class NaturgyOptionsFlow(OptionsFlowWithReload):
-    """Cambiar las viviendas que se guardan."""
+    """Cambiar las viviendas que se guardan o los datos de las placas."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Única pantalla de opciones."""
+        """Qué se quiere cambiar."""
+        return self.async_show_menu(step_id="init", menu_options=["homes", "solar"])
+
+    async def async_step_solar(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Coste y ayudas de las placas."""
+        options = self.config_entry.options
+        errors = solar_errors(user_input or {})
+        if user_input is not None and not errors:
+            return self.async_create_entry(data={**options, CONF_SOLAR: user_input})
+        saved = options.get(CONF_SOLAR, {}) if user_input is None else user_input
+        return self.async_show_form(
+            step_id="solar", data_schema=solar_schema(saved), errors=errors
+        )
+
+    async def async_step_homes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Viviendas, nombres y frecuencia."""
         coordinator = getattr(self.config_entry, "runtime_data", None)
         if not coordinator or not coordinator.data:
             return self.async_abort(reason="no_data")
         supplies = coordinator.data["viviendas"]
         if user_input is not None:
-            return self.async_create_entry(data=homes_options(supplies, user_input))
+            return self.async_create_entry(
+                data={**self.config_entry.options, **homes_options(supplies, user_input)}
+            )
         return self.async_show_form(
-            step_id="init",
+            step_id="homes",
             description_placeholders=homes_list(supplies),
             data_schema=homes_schema(
                 supplies,

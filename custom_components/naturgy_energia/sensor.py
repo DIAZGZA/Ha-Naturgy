@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, FAMILIES
 from .coordinator import NaturgyConfigEntry, NaturgyCoordinator
+from .solar import solar_sensors
 from .stats import (
     contract_info,
     detail_total,
@@ -253,7 +254,9 @@ async def async_setup_entry(
 ) -> None:
     """Crea los sensores de la cuenta y los de cada vivienda cuando aparece."""
     coordinator = entry.runtime_data
-    async_add_entities(NaturgySensor(coordinator, d) for d in ACCOUNT_SENSORS)
+    async_add_entities(
+        [*(NaturgySensor(coordinator, d) for d in ACCOUNT_SENSORS), *solar_sensors(entry)]
+    )
     known: set[tuple[str, str]] = set()
 
     @callback

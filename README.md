@@ -56,16 +56,20 @@ Copia `custom_components/naturgy_energia` en la carpeta `custom_components` de t
 
 Se carga sola con la integración: no hay que añadir recursos. En tu panel, **Editar → Añadir tarjeta → Ha-Naturgy**.
 
-Encuentra tus viviendas sin configurar nada. Para ver la amortización, edítala y rellena:
-
-```yaml
-type: custom:ha-naturgy-card
-coste: 6500                # € de la instalación, sin las ayudas
-fecha_inicio: "2025-07-01" # puesta en marcha
-autoconsumo: sensor.xxx    # kWh solares consumidos en casa desde el inicio
-```
+Encuentra tus viviendas sin configurar nada.
 
 El selector de año filtra por la **fecha de emisión** de la factura. El botón 📄 de cada fila abre el PDF guardado.
+
+## 📈 Amortización de las placas
+
+En **Dispositivos y servicios → Naturgy → Configurar → Amortización de las placas** indicas lo que quieras de esta lista:
+
+- 💶 **Coste** de la instalación, fecha y sensor de autoconsumo.
+- 🏛️ **Ayuda pública** del Estado o de tu comunidad: solicitada o cobrada.
+- 🧾 **Deducción en la renta**.
+- 🏠 **Bonificación del IBI**: cuota, porcentaje, años y primer año. Depende de cada ayuntamiento.
+
+Las ayudas cobradas se restan del coste. El ahorro del IBI se suma cada año. [Cómo se calcula](DOCS.md#amortización).
 
 ## 🔔 Aviso de fin de contrato
 

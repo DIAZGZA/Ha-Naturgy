@@ -37,13 +37,42 @@
         "data": {
           "password": "Contraseña"
         }
+      },
+      "solar": {
+        "title": "Amortización de las placas",
+        "description": "Para calcular cuándo se paga la instalación. Todo es opcional: si no tienes placas, déjalo vacío.\n\nLa bonificación del IBI depende de cada ayuntamiento. Ejemplo: en Zaragoza, la ordenanza de 2026 fija un 50 % durante 5 años.",
+        "data": {
+          "solar_cost": "Coste de la instalación, con IVA",
+          "solar_start": "Fecha de puesta en marcha",
+          "solar_self": "Sensor de autoconsumo",
+          "solar_grant_state": "Ayuda pública a la instalación",
+          "solar_grant": "Importe de la ayuda pública",
+          "solar_tax": "Deducción en la declaración de la renta",
+          "solar_ibi": "Cuota anual del IBI, sin la bonificación",
+          "solar_ibi_percent": "Bonificación del IBI",
+          "solar_ibi_years": "Años de bonificación del IBI",
+          "solar_ibi_from": "Primer año con el IBI bonificado"
+        },
+        "data_description": {
+          "solar_cost": "Lo que pagaste en total, sin restar ninguna ayuda",
+          "solar_self": "kWh solares consumidos en casa desde el principio, no los de hoy",
+          "solar_grant_state": "Del Estado o de tu comunidad. Solo se descuenta cuando está cobrada",
+          "solar_tax": "Total que te devuelve Hacienda por las placas, sumando todos los años",
+          "solar_ibi_years": "Los que te han concedido. Si la pides tarde pueden ser menos",
+          "solar_ibi_from": "Por ejemplo, 2027"
+        }
       }
     },
     "error": {
       "invalid_auth": "Naturgy no acepta el DNI o la contraseña",
       "blocked": "Naturgy ha bloqueado la petición. Espera una hora antes de repetir",
       "cannot_connect": "No hay conexión con Naturgy",
-      "api_changed": "Naturgy ha respondido algo inesperado. Mira el registro"
+      "api_changed": "Naturgy ha respondido algo inesperado. Mira el registro",
+      "ibi_incomplete": "Para el IBI hacen falta los cuatro datos: cuota, porcentaje, años y primer año",
+      "ibi_year": "Escribe el año completo, por ejemplo 2027",
+      "grant_state": "Indica si la ayuda está solicitada o cobrada",
+      "cost_missing": "Falta el coste de la instalación",
+      "aid_too_high": "Las ayudas superan el coste de la instalación"
     },
     "abort": {
       "already_configured": "Esta cuenta ya está configurada",
@@ -53,6 +82,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "Naturgy",
+        "menu_options": {
+          "homes": "Viviendas, nombres y frecuencia",
+          "solar": "Amortización de las placas"
+        }
+      },
+      "homes": {
         "title": "Viviendas de este servidor",
         "data": {
           "homes": "Guardar las facturas de",
@@ -69,10 +105,41 @@
           "name_1": "Nombre corto, como el del barrio. Se usa en el panel y en la carpeta de las facturas"
         },
         "description": "Tus viviendas, por número:\n\n{homes_list}"
+      },
+      "solar": {
+        "title": "Amortización de las placas",
+        "description": "Para calcular cuándo se paga la instalación. Todo es opcional: si no tienes placas, déjalo vacío.\n\nLa bonificación del IBI depende de cada ayuntamiento. Ejemplo: en Zaragoza, la ordenanza de 2026 fija un 50 % durante 5 años.",
+        "data": {
+          "solar_cost": "Coste de la instalación, con IVA",
+          "solar_start": "Fecha de puesta en marcha",
+          "solar_self": "Sensor de autoconsumo",
+          "solar_grant_state": "Ayuda pública a la instalación",
+          "solar_grant": "Importe de la ayuda pública",
+          "solar_tax": "Deducción en la declaración de la renta",
+          "solar_ibi": "Cuota anual del IBI, sin la bonificación",
+          "solar_ibi_percent": "Bonificación del IBI",
+          "solar_ibi_years": "Años de bonificación del IBI",
+          "solar_ibi_from": "Primer año con el IBI bonificado"
+        },
+        "data_description": {
+          "solar_cost": "Lo que pagaste en total, sin restar ninguna ayuda",
+          "solar_self": "kWh solares consumidos en casa desde el principio, no los de hoy",
+          "solar_grant_state": "Del Estado o de tu comunidad. Solo se descuenta cuando está cobrada",
+          "solar_tax": "Total que te devuelve Hacienda por las placas, sumando todos los años",
+          "solar_ibi_years": "Los que te han concedido. Si la pides tarde pueden ser menos",
+          "solar_ibi_from": "Por ejemplo, 2027"
+        }
       }
     },
     "abort": {
       "no_data": "Todavía no se han leído los datos de Naturgy. Prueba en unos minutos"
+    },
+    "error": {
+      "ibi_incomplete": "Para el IBI hacen falta los cuatro datos: cuota, porcentaje, años y primer año",
+      "ibi_year": "Escribe el año completo, por ejemplo 2027",
+      "grant_state": "Indica si la ayuda está solicitada o cobrada",
+      "cost_missing": "Falta el coste de la instalación",
+      "aid_too_high": "Las ayudas superan el coste de la instalación"
     }
   },
   "entity": {
@@ -144,6 +211,9 @@
       },
       "contract_end_gas": {
         "name": "Fin del contrato de gas"
+      },
+      "solar_net_cost": {
+        "name": "Coste de las placas sin ayudas"
       }
     }
   },
@@ -164,6 +234,13 @@
         "monthly": "Una vez al mes (cada 30 días)",
         "weekly": "Una vez a la semana",
         "daily": "Una vez al día"
+      }
+    },
+    "solar_grant_state": {
+      "options": {
+        "none": "No la he pedido",
+        "asked": "Solicitada, sin cobrar",
+        "paid": "Cobrada"
       }
     }
   },

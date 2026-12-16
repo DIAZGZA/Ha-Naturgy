@@ -1,5 +1,12 @@
 # Historial de cambios
 
+## 0.4.0 · 16/12/2026
+
+- **Nuevo:** los datos de las placas se ponen al configurar la integración, en **Configurar → Amortización de las placas**.
+- **Nuevo:** la amortización descuenta la ayuda pública cobrada y la deducción en la renta, y suma cada año la bonificación del IBI.
+- **Nuevo:** una ayuda solicitada y sin cobrar se muestra, pero no se descuenta todavía.
+- **Cambio:** la tarjeta ya no pide el coste en su editor. Si lo tenías puesto ahí, sigue valiendo hasta que rellenes la pantalla nueva.
+
 ## 0.3.3 · 16/12/2026
 
 - **Nuevo:** aviso en **Reparaciones** si las copias de seguridad automáticas están apagadas, sin cifrar o solo en el propio servidor.

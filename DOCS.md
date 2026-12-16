@@ -38,21 +38,7 @@ En tu panel, **Editar → Añadir tarjeta → Ha-Naturgy**. Encuentra las vivien
 | **Monedero** | Saldo, abonos, descuentos por vivienda y movimientos |
 | **Amortización** | Cuánto has recuperado de las placas y cuándo se pagan |
 
-Opciones, todas opcionales:
-
-| Opción | Contenido |
-|---|---|
-| `title` | Título de la tarjeta |
-| `coste` | Euros de la instalación solar, sin las ayudas |
-| `fecha_inicio` | Día de puesta en marcha |
-| `autoconsumo` | Sensor con los kWh solares consumidos en casa **desde el principio**, no los de hoy |
-
-```yaml
-type: custom:ha-naturgy-card
-coste: 6500
-fecha_inicio: "2025-07-01"
-autoconsumo: sensor.xxx
-```
+En el editor de la tarjeta solo se cambia el título. Los datos de las placas se ponen en la [integración](#amortización).
 
 El selector de año filtra por la **fecha de emisión** de la factura. Las gráficas de energía se agrupan por mes de consumo.
 
@@ -166,13 +152,39 @@ Los de excedentes y caldera solo aparecen si alguna factura trae esas líneas.
 
 ### Amortización
 
-| Concepto | Cálculo |
+Los datos se ponen en **Dispositivos y servicios → Naturgy → Configurar → Amortización de las placas**. Todos son opcionales.
+
+| Dato | Qué poner |
 |---|---|
+| **Coste de la instalación** | El total pagado, con IVA y sin restar ayudas |
+| **Fecha de puesta en marcha** | Sirve para calcular tu autoconsumo medio |
+| **Sensor de autoconsumo** | kWh solares consumidos en casa **desde el principio**, no los de hoy |
+| **Ayuda pública** | Del Estado o de tu comunidad, y si está solicitada o cobrada |
+| **Deducción en la renta** | El total que te devuelve Hacienda, sumando todos los años |
+| **IBI** | Cuota anual sin bonificar, porcentaje, años concedidos y primer año |
+
+| Resultado | Cálculo |
+|---|---|
+| **Por recuperar** | Coste − ayuda cobrada − deducción en la renta |
 | **Ahorro por excedentes** | Compensación con impuestos + lo cargado en el monedero |
 | **Ahorro por autoconsumo** | kWh de tu sensor × precio medio con impuestos de las 12 últimas facturas |
-| **Se amortiza hacia** | Según el ahorro de las 12 últimas facturas y tu autoconsumo medio |
+| **Ahorro en el IBI** | Cuota × porcentaje, por cada año bonificado ya empezado |
+| **Se amortiza hacia** | Según el ahorro de las 12 últimas facturas, tu autoconsumo medio y el IBI que falta por descontar |
+
+Una ayuda **solicitada** se muestra como aviso y no se descuenta hasta que la marques como cobrada.
 
 Es una estimación. Los excedentes se cuentan desde la primera factura leída, y la fecha solo aparece con 12 facturas leídas o más.
+
+#### Bonificación del IBI
+
+La fija cada ayuntamiento y cambia con los años: consulta la ordenanza del tuyo. Como ejemplo, la de [Zaragoza para 2026](https://www.zaragoza.es/contenidos/normativa/ordenanzas-fiscales/2026/ord-2-2026.pdf) (artículo 18):
+
+- **50 %** de la cuota íntegra durante los **5 años** siguientes al de terminar la instalación.
+- Cada año, como máximo el 20 % del coste de ejecución material de la instalación.
+- Hay que pedirla, y cuenta desde el año siguiente a la solicitud por los que resten hasta los 5. Cada año de retraso es uno que se pierde.
+- No se concede si la instalación era obligatoria por normativa.
+
+Si el tope de tu ordenanza te afecta, pon el porcentaje que realmente te descuenten.
 
 ### Servicios
 
