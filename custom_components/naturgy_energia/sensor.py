@@ -27,6 +27,7 @@ from .stats import (
     contract_info,
     detail_total,
     family_invoices,
+    is_cancellation,
     movement_supply,
     wallet_total,
     year_total,
@@ -133,7 +134,7 @@ def _movement_attributes(
         "movimientos": [
             {
                 "fecha": m["date"],
-                "tipo": m["kind"],
+                "tipo": "anulacion" if is_cancellation(m) else m["kind"],
                 "concepto": m["concept"],
                 "importe": m["amount"],
                 "vivienda": names.get(movement_supply(data, m)),

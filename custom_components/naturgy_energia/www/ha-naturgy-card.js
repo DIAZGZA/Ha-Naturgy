@@ -337,7 +337,7 @@ class HaNaturgyCard extends HTMLElement {
                 onclick: () => this._go(id),
               }, name))),
           this._yearPicker(years)),
-        h("div", { class: "body", role: "tabpanel" }, this._problems(), this._panel()));
+        h("div", { class: "body", role: "tabpanel" }, this._problems(), this._pending(), this._panel()));
     } else {
       card.append(h("div", { class: "empty" }, this._emptyText()));
     }
@@ -416,6 +416,14 @@ class HaNaturgyCard extends HTMLElement {
     }, [...years.map((y) => [y, y]), ["todo", "Todo"]].map(([value, name]) => h("option", { value }, name)));
     select.value = this._year;
     return select;
+  }
+
+  /** Mientras falten facturas por leer, los excedentes y la amortización se quedan cortos. */
+  _pending() {
+    const left = this._data.account?.last_update?.state.attributes.facturas_por_descargar;
+    if (!left) return null;
+    return h("div", { class: "warn" }, icon("mdi:progress-download"),
+      h("span", {}, `${left === 1 ? "Queda 1 factura" : `Quedan ${left} facturas`} por descargar. Hasta entonces, los totales de excedentes, monedero por vivienda, mantenimiento y amortización están incompletos. Se descargan solas, 12 al día.`));
   }
 
   _problems() {
@@ -579,7 +587,7 @@ class HaNaturgyCard extends HTMLElement {
     const { account, homes } = this._data;
     const attributes = account.wallet_balance.state.attributes;
     const moves = (attributes.movimientos || []).filter((m) => this._inYear(m.fecha));
-    const kinds = { abono: "Abono", descuento: "Descuento", caducado: "Caducado", ajuste: "Ajuste" };
+    const kinds = { abono: "Abono", descuento: "Descuento", caducado: "Caducado", ajuste: "Ajuste", anulacion: "Anulación" };
     return [
       h("div", { class: "hero" },
         h("div", { class: "l" }, "Te queda en el monedero"),

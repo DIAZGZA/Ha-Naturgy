@@ -104,7 +104,8 @@ def _invoices(
     for invoice in invoices:
         key = f"{homes.get(invoice['supply'])}_{invoice['family']}"
         item = result.setdefault(
-            key, {"total": 0, "con_pdf": 0, "con_periodo": 0, "ultima": None, "primera": None}
+            key, {"total": 0, "con_pdf": 0, "con_periodo": 0, "ultima": None, "primera": None,
+             "clases": Counter(), "periodos": Counter()}
         )
         month = (invoice["date"] or "")[:7] or None
         item["total"] += 1
@@ -112,4 +113,12 @@ def _invoices(
         item["con_periodo"] += bool(invoice["start"] and invoice["end"])
         item["ultima"] = item["ultima"] or month
         item["primera"] = month or item["primera"]
+        # Para reconocer facturas anuladas o rectificadas, que no deben sumar dos veces.
+        amount = invoice["amount"]
+        sign = "sin importe" if amount is None else "negativa" if amount < 0 else "positiva"
+        kind = [invoice.get(k) or "-" for k in ("type", "document", "status")]
+        item["clases"][re.sub(r"\d{5,}", "#", " / ".join([*kind, sign]))] += 1
+        item["periodos"][(invoice["start"], invoice["end"])] += 1
+    for item in result.values():
+        item["periodos_repetidos"] = sum(n - 1 for n in item.pop("periodos").values())
     return result

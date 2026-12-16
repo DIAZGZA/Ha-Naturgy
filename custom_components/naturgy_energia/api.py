@@ -441,6 +441,8 @@ def parse_invoice(raw: dict[str, Any], supply: dict[str, Any]) -> dict[str, Any]
         "amount": _num(raw.get("amount")),
         "pending": _num(raw.get("pendingAmount")),
         "type": _text(raw.get("type")),
+        "status": _text(raw.get("status")),
+        "document": _text(raw.get("documentType")),
         "pdf": _text(raw.get("pdfDocumentId")) or _text(raw.get("pdfDocumentID")),
     }
 
@@ -460,14 +462,15 @@ def parse_consumption(data: Any) -> list[dict[str, Any]]:
         when = iso_date(item.get("date") or item.get("readingDate"))
         total = _num(item.get("valueTotal"))
         if when and total is not None:
+            periods = [_num(item.get(k)) for k in ("valuePoint", "valuePlain", "valueValley")]
+            if periods == [None, None, None]:
+                # En otras cuentas llegan como P1 a P3. Solo valen si suman el total.
+                found = [_num(item.get(k)) for k in ("P1", "P2", "P3")]
+                if None not in found and total and abs(sum(found) - total) <= 1:
+                    periods = found
+            peak, flat, valley = periods
             series.append(
-                {
-                    "date": when,
-                    "total": total,
-                    "punta": _num(item.get("valuePoint")),
-                    "llano": _num(item.get("valuePlain")),
-                    "valle": _num(item.get("valueValley")),
-                }
+                {"date": when, "total": total, "punta": peak, "llano": flat, "valle": valley}
             )
     return sorted(series, key=lambda s: s["date"])
 

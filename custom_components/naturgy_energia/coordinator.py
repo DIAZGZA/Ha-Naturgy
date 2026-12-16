@@ -85,6 +85,14 @@ class NaturgyCoordinator(DataUpdateCoordinator[dict[str, Any] | None]):
         self.data = await self._store.async_load()
         if self.data:
             self._apply_names(self.data["viviendas"])
+            # Las versiones anteriores a la 0.3 no apuntaban cuántas faltaban.
+            self.data.setdefault(
+                "pendientes",
+                sum(
+                    bool(f["pdf"]) and f["id"] not in self.data["detalle"]
+                    for f in self.data["facturas"] or []
+                ),
+            )
             try:
                 await self.hass.async_add_executor_job(self._archive.create, self.data)
             except (sqlite3.Error, OSError) as err:

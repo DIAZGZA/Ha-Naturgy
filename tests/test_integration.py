@@ -671,6 +671,44 @@ async def test_monthly_but_finishes_history_first(hass, naturgy, freezer):
     assert naturgy.calls.count("authentication") == 1
 
 
+async def test_upgrade_continues_with_missing_invoices(hass, naturgy, hass_storage):
+    """La 0.2 no apuntaba las facturas que faltaban: no hay que esperar un mes."""
+    with patch("custom_components.naturgy_energia.coordinator.MAX_PDFS_PER_REFRESH", 1):
+        entry = await setup(hass)
+    stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
+    del stored["pendientes"], stored["repasos"]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.data["pendientes"] == 2
+    assert entry.runtime_data.update_interval <= timedelta(days=1)
+    attributes = value(hass, entry, "last_update").attributes
+    assert attributes["facturas_por_descargar"] == 2
+
+
+async def test_cancelled_wallet_movement(hass, naturgy):
+    naturgy.override["historyBattery"] = httpx.Response(200, json={"totalPages": 1, "data": [
+        {"concept": "Gasto saldo", "quantity": "-20", "factnum": "F2", "accounting_date": "2026-01-06"},
+        {"concept": "Anulación gasto saldo", "quantity": "20", "factnum": "F2", "accounting_date": "2026-01-07"},
+        {"concept": "Gasto saldo", "quantity": "-12.5", "factnum": "F2", "accounting_date": "2026-01-08"},
+        {"concept": "Nuevo saldo", "quantity": "40", "accounting_date": "2026-01-05"},
+    ]})
+    entry = await setup(hass)
+    assert float(value(hass, entry, "wallet_discounted_total").state) == 12.5
+    assert float(value(hass, entry, "wallet_used_total", "S1").state) == 12.5
+    assert float(value(hass, entry, "wallet_added_total").state) == 40
+    rows = value(hass, entry, "wallet_balance").attributes["movimientos"]
+    assert [r["tipo"] for r in rows] == ["descuento", "anulacion", "descuento", "abono"]
+
+
+def test_consumption_periods():
+    def read(**values):
+        found = api.parse_consumption({"consumptionValues": [{"date": "2026-01-01", **values}]})
+        return [found[0][k] for k in ("punta", "llano", "valle")]
+
+    assert read(valueTotal="100", P1="30", P2="20", P3="50") == [30, 20, 50]
+    assert read(valueTotal="100", P1="0", P2="0", P3="0") == [None, None, None]
+
+
 async def test_lasting_problem_does_not_ask_every_day(hass, naturgy, freezer):
     naturgy.override["historyBattery"] = httpx.Response(403)
     entry = await setup(hass)

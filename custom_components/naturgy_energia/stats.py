@@ -80,13 +80,18 @@ def movement_supply(data: dict[str, Any], movement: dict[str, Any]) -> str | Non
     return None
 
 
+def is_cancellation(movement: dict[str, Any]) -> bool:
+    """Si deshace un movimiento anterior, como "Anulación gasto saldo"."""
+    return "anulaci" in (movement["concept"] or "").casefold()
+
+
 def wallet_total(
     data: dict[str, Any],
     kind: str,
     supply_id: str | None = None,
     year: int | None = None,
 ) -> float | None:
-    """Suma de los movimientos de un tipo, siempre en positivo."""
+    """Suma de los movimientos de un tipo, en positivo y sin los anulados."""
     if data["movimientos"] is None:
         return None
     total = 0.0
@@ -97,7 +102,8 @@ def wallet_total(
             continue
         if supply_id and movement_supply(data, movement) != supply_id:
             continue
-        total += abs(movement["amount"])
+        amount = abs(movement["amount"])
+        total += -amount if is_cancellation(movement) else amount
     return round(total, 2)
 
 
