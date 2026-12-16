@@ -1,0 +1,180 @@
+"""Configuración desde la interfaz."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+import hashlib
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
+)
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import callback
+from homeassistant.helpers.httpx_client import create_async_httpx_client
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from .api import (
+    NaturgyAuthError,
+    NaturgyBlockedError,
+    NaturgyClient,
+    NaturgyError,
+    NaturgyUnavailableError,
+    normalize_user,
+)
+from .const import CONF_HOMES, DOMAIN, FAMILIES
+
+_LOGGER = logging.getLogger(__name__)
+
+PASSWORD = TextSelector(
+    TextSelectorConfig(type=TextSelectorType.PASSWORD, autocomplete="current-password")
+)
+USER_SCHEMA = vol.Schema(
+    {vol.Required(CONF_USERNAME): TextSelector(), vol.Required(CONF_PASSWORD): PASSWORD}
+)
+REAUTH_SCHEMA = vol.Schema({vol.Required(CONF_PASSWORD): PASSWORD})
+
+
+def homes_schema(supplies: list[dict[str, Any]], chosen: list[str] | None) -> vol.Schema:
+    """Lista de viviendas con sus servicios. Al principio, todas marcadas."""
+    options = []
+    for supply in supplies:
+        families = {p["family"] for p in supply["products"] if p["active"]}
+        services = ", ".join(f for f in FAMILIES if f in families)
+        label = f"{supply['name']} ({services})" if services else supply["name"]
+        options.append(SelectOptionDict(value=supply["id"], label=label))
+    ids = [o["value"] for o in options]
+    default = ids if chosen is None else [i for i in ids if i in chosen]
+    selector = SelectSelector(
+        SelectSelectorConfig(options=options, multiple=True, mode=SelectSelectorMode.LIST)
+    )
+    return vol.Schema({vol.Required(CONF_HOMES, default=default): selector})
+
+
+class NaturgyConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Alta de una cuenta y renovación de la contraseña."""
+
+    VERSION = 1
+
+    def __init__(self) -> None:
+        """Datos que pasan de una pantalla a la siguiente."""
+        self._data: dict[str, str] = {}
+        self._supplies: list[dict[str, Any]] = []
+
+    async def _check(self, username: str, password: str) -> dict[str, str]:
+        """Prueba la entrada una sola vez y lee las viviendas."""
+        client = NaturgyClient(create_async_httpx_client(self.hass))
+        try:
+            await client.login(username, password)
+            self._supplies = await client.supplies()
+        except NaturgyError as err:
+            _LOGGER.warning("No se pudo entrar en Naturgy: %s", err)
+            if isinstance(err, NaturgyAuthError):
+                return {"base": "invalid_auth"}
+            if isinstance(err, NaturgyBlockedError):
+                return {"base": "blocked"}
+            if isinstance(err, NaturgyUnavailableError):
+                return {"base": "cannot_connect"}
+            return {"base": "api_changed"}
+        finally:
+            await client.logout()
+        return {}
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pide el DNI y la contraseña."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            username = normalize_user(user_input[CONF_USERNAME])
+            # Un resumen, para no dejar el DNI como identificador.
+            await self.async_set_unique_id(
+                hashlib.sha256(username.encode()).hexdigest()[:16]
+            )
+            self._abort_if_unique_id_configured()
+            errors = await self._check(username, user_input[CONF_PASSWORD])
+            if not errors:
+                self._data = {
+                    CONF_USERNAME: username,
+                    CONF_PASSWORD: user_input[CONF_PASSWORD],
+                }
+                return await self.async_step_homes()
+        suggested = {CONF_USERNAME: user_input[CONF_USERNAME]} if user_input else None
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, suggested),
+            errors=errors,
+        )
+
+    async def async_step_homes(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Qué viviendas guardan sus facturas en este servidor."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title="Naturgy", data=self._data, options=user_input
+            )
+        return self.async_show_form(
+            step_id="homes", data_schema=homes_schema(self._supplies, None)
+        )
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
+        """Naturgy ha rechazado la contraseña guardada."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pide la contraseña nueva."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            password = user_input[CONF_PASSWORD]
+            errors = await self._check(entry.data[CONF_USERNAME], password)
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_PASSWORD: password}
+                )
+        return self.async_show_form(
+            step_id="reauth_confirm", data_schema=REAUTH_SCHEMA, errors=errors
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> NaturgyOptionsFlow:
+        """Opciones de la cuenta."""
+        return NaturgyOptionsFlow()
+
+
+class NaturgyOptionsFlow(OptionsFlowWithReload):
+    """Cambiar las viviendas que se guardan."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Única pantalla de opciones."""
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        if not coordinator or not coordinator.data:
+            return self.async_abort(reason="no_data")
+        return self.async_show_form(
+            step_id="init",
+            data_schema=homes_schema(
+                coordinator.data["viviendas"], self.config_entry.options.get(CONF_HOMES)
+            ),
+        )

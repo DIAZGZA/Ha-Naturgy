@@ -1,0 +1,495 @@
+"""Pruebas con un Naturgy simulado. Todos los datos son inventados."""
+
+import base64
+from datetime import timedelta
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.naturgy_energia import api
+from custom_components.naturgy_energia.const import DOMAIN
+from custom_components.naturgy_energia.coordinator import data_store
+from custom_components.naturgy_energia.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+from custom_components.naturgy_energia.invoice_pdf import parse_text
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+YEAR = dt_util.utcnow().year
+SOLAR = [
+    "Consumo electricidad 90,00 kWh x 0,120000 €/kWh 10,80 €",
+    "Valoración excedentes -300,00 kWh x 0,060000 €/kWh -18,00 €",
+    "Subtotal Compensación Excedentes -10,80 €",
+    "Importe a cargar en la Batería Virtual 7,20 €",
+    "Total a pagar 5,00 €",
+]
+BOILER = ["Total consumo 1.200,5 kWh", "Uso Batería Virtual -20,00 €", "Servicios 9,95 €"]
+
+
+def make_pdf(lines):
+    """PDF mínimo con una línea de texto por renglón."""
+    text = " T* ".join(f"({line}) Tj" for line in lines)
+    stream = f"BT /F1 10 Tf 14 TL 40 700 Td {text} ET".encode("cp1252")
+    objects = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(stream), stream),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj%s\nendobj\n" % (number, body)
+    start = len(out)
+    out += b"xref\n0 6\n0000000000 65535 f \n"
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % start
+
+
+PDFS = {"docF1": make_pdf(["Total a pagar 50,50 €"]), "docF2": make_pdf(BOILER), "docF3": make_pdf(SOLAR)}
+CREDENTIALS = {"username": "12345678Z", "password": "secreta"}
+COMPONENT = Path(api.__file__).parent
+
+
+def product(family, number):
+    return {
+        "contractNumber": number,
+        "isActive": True,
+        "productType": {"productTypeFamily": family},
+        "techData": {"cups": f"ES00{number}"},
+    }
+
+
+def invoice(number, family, contract, amount):
+    return {
+        "invoiceId": number,
+        "billingDate": f"{YEAR}-01-03",
+        "amount": amount,
+        "pdfDocumentId": f"doc{number}",
+        "productInvoiceRelationList": [
+            {"contractNumber": contract, "productFamilyId": family}
+        ],
+    }
+
+
+class FakeNaturgy:
+    """Servidor simulado."""
+
+    def __init__(self):
+        self.calls = []
+        self.override = {}
+        self.password = "secreta"
+
+    def __call__(self, request):
+        path = request.url.path.rpartition("/")[2]
+        self.calls.append(path)
+        assert str(request.url).startswith(api.BASE_URL)
+        if path in self.override:
+            return self.override[path]
+        if path == "authentication":
+            if json.loads(request.content)["password"] != self.password:
+                return httpx.Response(200, json={"result": {"codResult": "PS04"}})
+            return httpx.Response(
+                200, json={"authResponse": {"token": "tok", "user": {"clientCode": "1Z"}}}
+            )
+        assert request.headers["x-access-token"] == "tok"
+        home = request.url.params.get("contractAccountId")
+        page = request.headers.get("page")
+        answers = {
+            "logout": {},
+            "authorization": {"authorization": [{"accountid": "A", "contactid": "C"}]},
+            "clients": {"client": {"docNumber": "12345678Z"}},
+            "contractAccountsNew": {
+                "serviceAccountList": [
+                    {
+                        "serviceAccountId": "S1",
+                        "supplyAddress": {"city": "TERUEL", "way": "CALLE SECRETA"},
+                        "billingAccountList": [
+                            {
+                                "refNum": "0001111111",
+                                "products": [product("luz", "11"), product("gas", "12")],
+                            }
+                        ],
+                    },
+                    {
+                        "serviceAccountId": "S2",
+                        "supplyAddress": {"city": "HUESCA"},
+                        "billingAccountList": [
+                            {"refNum": "0002222222", "products": [product("luz", "21")]}
+                        ],
+                    },
+                ]
+            },
+            "invoices": {
+                "InvoicesPDS": [invoice("F1", "luz", "11", 50.5), invoice("F2", "gas", "12", "80,25")]
+                if home == "0001111111"
+                else [invoice("F3", "luz", "21", 5)]
+            },
+            "consumptions": {
+                "consumptionValues": [
+                    {"date": f"{YEAR}-01-01", "valueTotal": 120, "valueValley": 60},
+                    {"date": f"{YEAR - 1}-12-01", "valueTotal": 100},
+                ]
+            },
+            "balanceBattery": {
+                "nif": "12345678Z",
+                "current_total": "33.40",
+                "is_automatic": True,
+            },
+            "historyBattery": {
+                "totalPages": 2,
+                "data": [
+                    {"concept": "Excedentes autoconsumo", "quantity": 60, "vkont": "2222222",
+                     "accounting_date": f"{YEAR}-01-05"},
+                    {"concept": "Gasto en factura 123456", "quantity": -20, "factnum": "F2",
+                     "accounting_date": f"{YEAR}-01-06"},
+                ]
+                if page == "1"
+                else [
+                    {"concept": "Descarga", "quantity": -6.6, "vkont": "2222222",
+                     "accounting_date": f"{YEAR - 1}-12-06"},
+                ],
+            },
+            "pdfDocument": {
+                "pdfDocument": base64.b64encode(
+                    PDFS.get(request.url.params.get("documentId"), b"")
+                ).decode()
+            },
+        }
+        return httpx.Response(200, json=answers[path])
+
+
+@pytest.fixture(autouse=True)
+def _custom(enable_custom_integrations):
+    """Permite cargar la integración."""
+
+
+@pytest.fixture
+def naturgy(hass, tmp_path):
+    """Simula Naturgy y guarda los PDF en una carpeta temporal."""
+    server = FakeNaturgy()
+
+    def client(*args, **kwargs):
+        return httpx.AsyncClient(transport=httpx.MockTransport(server))
+
+    module = "custom_components.naturgy_energia"
+    original = api.NaturgyClient.__init__
+    with (
+        patch(f"{module}.coordinator.create_async_httpx_client", client),
+        patch(f"{module}.config_flow.create_async_httpx_client", client),
+        patch.object(
+            api.NaturgyClient, "__init__", lambda self, http: original(self, http, pacing=0)
+        ),
+        patch.object(hass.config, "path", lambda *p: str(tmp_path.joinpath(*p))),
+    ):
+        server.folder = tmp_path / "naturgy_facturas"
+        yield server
+
+
+async def setup(hass, **kwargs):
+    entry = MockConfigEntry(domain=DOMAIN, data=CREDENTIALS, **kwargs)
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+def value(hass, entry, key, supply=""):
+    unique = "_".join(p for p in (entry.entry_id, supply, key) if p)
+    entity = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, unique)
+    assert entity, unique
+    return hass.states.get(entity)
+
+
+async def press(hass, entry):
+    entity = er.async_get(hass).async_get_entity_id(
+        "button", DOMAIN, f"{entry.entry_id}_refresh"
+    )
+    await hass.services.async_call("button", "press", {"entity_id": entity}, blocking=True)
+
+
+async def test_values(hass, naturgy):
+    entry = await setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert float(value(hass, entry, "luz_last_invoice", "S1").state) == 50.5
+    assert float(value(hass, entry, "gas_last_invoice", "S1").state) == 80.25
+    assert float(value(hass, entry, "luz_year_invoiced", "S2").state) == 5
+    consumption = value(hass, entry, "luz_last_consumption", "S1")
+    assert float(consumption.state) == 120
+    assert len(consumption.attributes["meses"]) == 2
+    balance = value(hass, entry, "wallet_balance")
+    assert float(balance.state) == 33.4
+    assert balance.attributes["movimientos"][0]["vivienda"] == "Teruel"
+    assert float(value(hass, entry, "wallet_added_total").state) == 60
+    assert float(value(hass, entry, "wallet_discounted_total").state) == 26.6
+    assert float(value(hass, entry, "wallet_used_total", "S1").state) == 20
+    assert float(value(hass, entry, "wallet_used_total", "S2").state) == 6.6
+    assert float(value(hass, entry, "wallet_used_year", "S2").state) == 0
+    names = [s.name for s in hass.states.async_all("sensor")]
+    assert len(names) == len(set(names)) == 5 + 8 + 5 + 5
+    assert naturgy.calls[-1] == "logout"
+    assert {p.parent.name for p in naturgy.folder.rglob("*.pdf")} == {
+        "luz", "gas",
+    }
+
+
+async def test_invoice_breakdown(hass, naturgy):
+    entry = await setup(hass)
+    for key, expected in {
+        "excedentes_kwh": 300, "valoracion": 18, "compensacion": 10.8, "carga_bateria": 7.2,
+    }.items():
+        assert float(value(hass, entry, f"{key}_year", "S2").state) == expected
+    assert float(value(hass, entry, "servicios_year", "S1").state) == 9.95
+    row = value(hass, entry, "gas_last_invoice", "S1").attributes["facturas"][0]
+    assert (row["uso_bateria"], row["consumo_kwh"], row["valoracion"]) == (20, 1200.5, None)
+    details = (await async_get_config_entry_diagnostics(hass, entry))["desglose_pdf"]
+    assert details["vivienda_2_luz"]["cuadran"] == {"si": 1}
+    assert "Importe a cargar en la Batería Virtual #,## €" in details["vivienda_2_luz"]["lineas_ultima"]
+
+
+async def test_broken_pdf_does_not_break_the_reading(hass, naturgy):
+    with patch.dict(PDFS, {"docF3": b"%PDF-1.4 roto"}):
+        entry = await setup(hass)
+    assert float(value(hass, entry, "luz_last_invoice", "S2").state) == 5
+    assert "error" in entry.runtime_data.data["detalle"]["F3"]
+
+
+def test_breakdown_without_price_column():
+    parsed = parse_text("Valoración excedentes -300 kWh\nSubtotal Compensación Excedentes -10,80 €\n"
+                        "Importe a cargar en la Batería Virtual 7,20 €")
+    assert (parsed["excedentes_kwh"], parsed["valoracion"]) == (300, 18)
+    assert parse_text("")["valoracion"] is None
+
+
+def test_real_layouts():
+    """Mismo formato que las facturas reales, con importes inventados."""
+    no_charge = parse_text(
+        "Período electricidad del 01/11/2025 al 30/11/2025\n"
+        "Valoración excedentes -100 kWh x 0,060000 €/kWh -6,00 €\n"
+        "Subtotal Compensación Excedentes -6,00 €"
+    )
+    assert no_charge["carga_bateria"] == 0
+    assert (no_charge["desde"], no_charge["hasta"]) == ("2025-11-01", "2025-11-30")
+
+    two_prices = parse_text(
+        "Del 01/07/2025 al 17/07/2025 50 kWh x 0,100000 €/kWh 5,00 €\n"
+        "Del 18/07/2025 al 31/07/2025 50 kWh x 0,200000 €/kWh 10,00 €\n"
+        "Subtotal Energía Demandada 15,00 €\n"
+        "Valoración excedentes -500 kWh x 0,060000 €/kWh -30,00 €\n"
+        "Importe a cargar en la Batería Virtual 15,00 €\n"
+        "Subtotal Compensación Excedentes -15,00 €\nTotal consumo 100 kWh"
+    )
+    assert two_prices["precio_kwh"] == 0.15
+    assert two_prices["valoracion"] == two_prices["compensacion"] + two_prices["carga_bateria"]
+
+    services = parse_text(
+        "electricidad y servicios.\nElectricidad 40,00 €\nServicios 10,00 €\n"
+        "Uso Batería\nVirtual -2,50 €\nServicios\nServigas\n"
+        "Del 01/01/2025 al 31/01/2025 1 mes x 10,00 €/mes 10,00 €\nTotal servicios 10,00 €"
+    )
+    assert (services["servicios"], services["uso_bateria"]) == (10, 2.5)
+    assert services["valoracion"] is None
+    assert services["carga_bateria"] is None
+
+
+async def test_restart_uses_saved_data(hass, naturgy):
+    entry = await setup(hass)
+    naturgy.calls.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert naturgy.calls == []
+    assert float(value(hass, entry, "wallet_balance").state) == 33.4
+    assert entry.runtime_data.update_interval > timedelta(hours=23)
+
+
+async def test_section_failure_is_unknown_not_zero(hass, naturgy):
+    naturgy.override["historyBattery"] = httpx.Response(403)
+    naturgy.override["invoices"] = httpx.Response(200, json={"otro": 1})
+    entry = await setup(hass)
+    assert value(hass, entry, "wallet_discounted_total").state == "unknown"
+    assert value(hass, entry, "luz_year_invoiced", "S1").state == "unknown"
+    assert float(value(hass, entry, "wallet_balance").state) == 33.4
+    assert set(entry.runtime_data.data["problemas"]) == {"movimientos", "facturas"}
+
+
+async def test_outage_keeps_data_then_expires(hass, naturgy, freezer):
+    entry = await setup(hass)
+    naturgy.override["authentication"] = httpx.Response(503)
+    freezer.tick(timedelta(days=1))
+    await press(hass, entry)
+    assert float(value(hass, entry, "wallet_balance").state) == 33.4
+    freezer.tick(timedelta(days=7))
+    await press(hass, entry)
+    assert value(hass, entry, "wallet_balance").state == "unavailable"
+
+
+async def test_first_read_failure_recovers(hass, naturgy, freezer):
+    naturgy.override["authentication"] = httpx.Response(503)
+    entry = await setup(hass)
+    assert naturgy.calls.count("authentication") == 1
+    assert value(hass, entry, "wallet_balance").state == "unavailable"
+    naturgy.override.clear()
+    freezer.tick(timedelta(hours=1))
+    await press(hass, entry)
+    await hass.async_block_till_done()
+    assert float(value(hass, entry, "luz_last_invoice", "S1").state) == 50.5
+
+
+async def test_button_is_limited(hass, naturgy):
+    entry = await setup(hass)
+    with pytest.raises(HomeAssistantError):
+        await press(hass, entry)
+    assert naturgy.calls.count("authentication") == 1
+
+
+async def test_wrong_password_asks_once_and_recovers(hass, naturgy):
+    naturgy.password = "nueva"
+    entry = await setup(hass)
+    assert naturgy.calls == ["authentication"]
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+    flow = flows[0]["flow_id"]
+    configure = hass.config_entries.flow.async_configure
+    assert (await configure(flow, {"password": "mal"}))["errors"] == {"base": "invalid_auth"}
+    assert (await configure(flow, {"password": "nueva"}))["reason"] == "reauth_successful"
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert float(value(hass, entry, "wallet_balance").state) == 33.4
+
+
+async def test_config_and_options_flow(hass, naturgy):
+    flow = hass.config_entries.flow
+    result = await flow.async_init(DOMAIN, context={"source": "user"})
+    bad = {"username": "12.345.678-z", "password": "mal"}
+    result = await flow.async_configure(result["flow_id"], bad)
+    assert result["errors"] == {"base": "invalid_auth"}
+    naturgy.override["authentication"] = httpx.Response(429)
+    result = await flow.async_configure(result["flow_id"], bad)
+    assert result["errors"] == {"base": "blocked"}
+    naturgy.override.clear()
+    result = await flow.async_configure(result["flow_id"], bad | {"password": "secreta"})
+    assert result["step_id"] == "homes"
+    assert naturgy.calls[-1] == "logout"
+    schema = result["data_schema"]
+    assert schema({}) == {"homes": ["S1", "S2"]}
+    result = await flow.async_configure(result["flow_id"], {"homes": ["S2"]})
+    assert result["type"] == "create_entry"
+    assert result["options"] == {"homes": ["S2"]}
+    assert result["data"] == CREDENTIALS
+    await hass.async_block_till_done(wait_background_tasks=True)
+    entry = result["result"]
+    assert "12345678" not in entry.unique_id + entry.title
+
+    again = await flow.async_init(DOMAIN, context={"source": "user"})
+    again = await flow.async_configure(again["flow_id"], CREDENTIALS)
+    assert again["reason"] == "already_configured"
+
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        options["flow_id"], {"homes": []}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options == {"homes": []}
+
+
+async def test_each_server_saves_only_its_home(hass, naturgy):
+    entry = await setup(hass, options={"homes": ["S2"]})
+    saved = [p.relative_to(naturgy.folder).as_posix() for p in naturgy.folder.rglob("*.pdf")]
+    assert saved == [f"huesca/luz/{YEAR}-01_F3.pdf"]
+    # Los totales siguen incluyendo la otra vivienda.
+    assert float(value(hass, entry, "servicios_year", "S1").state) == 9.95
+    assert float(value(hass, entry, "valoracion_year", "S2").state) == 18
+
+
+async def test_pdfs_are_not_downloaded_twice(hass, naturgy, freezer):
+    entry = await setup(hass, options={"homes": ["S2"]})
+    assert naturgy.calls.count("pdfDocument") == 3
+    freezer.tick(timedelta(hours=1))
+    await press(hass, entry)
+    assert naturgy.calls.count("pdfDocument") == 3
+    # Al elegir otra vivienda, se guardan las suyas.
+    hass.config_entries.async_update_entry(entry, options={"homes": ["S1", "S2"]})
+    freezer.tick(timedelta(hours=1))
+    await press(hass, entry)
+    assert naturgy.calls.count("pdfDocument") == 5
+    assert len(list(naturgy.folder.rglob("*.pdf"))) == 3
+
+
+async def test_no_home_selected_saves_nothing(hass, naturgy):
+    entry = await setup(hass, options={"homes": []})
+    assert not naturgy.folder.exists()
+    assert float(value(hass, entry, "valoracion_year", "S2").state) == 18
+
+
+async def test_diagnostics_have_no_personal_data(hass, naturgy):
+    entry = await setup(hass)
+    text = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    for private in (
+        "12345678", "secreta", "SECRETA", "Teruel", "TERUEL", "HUESCA",
+        "ES00", "1111111", "2222222", "123456", "33.4", "80.25", "S1", "F1", "tok",
+    ):
+        assert private not in text, private
+    assert "Gasto en factura #" in text
+
+
+async def test_remove_deletes_saved_data(hass, naturgy):
+    entry = await setup(hass)
+    assert await data_store(hass, entry.entry_id).async_load()
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await data_store(hass, entry.entry_id).async_load() is None
+
+
+async def test_pdf_only_from_known_hosts():
+    def handler(request):
+        assert "x-access-token" not in request.headers
+        return httpx.Response(200, content=b"%PDF")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        client = api.NaturgyClient(http, pacing=0)
+        client._headers = {"x-access-token": "tok"}
+        assert await client._download("https://docs.naturgy.es/a.pdf") == b"%PDF"
+        for url in ("http://docs.naturgy.es/a", "https://naturgy.es.malo.com/a"):
+            with pytest.raises(api.NaturgyApiChangedError):
+                await client._download(url)
+
+
+@pytest.mark.parametrize(
+    ("text", "kind"),
+    [
+        ("Nuevo saldo", "abono"),
+        ("Excedentes autoconsumo", "abono"),
+        ("Carga", "abono"),
+        ("Descarga Gasto", "descuento"),
+        ("Saldo caducado", "caducado"),
+        ("Rectificación", "ajuste"),
+        ("Cargo", None),
+        (None, None),
+    ],
+)
+def test_movement_kind(text, kind):
+    assert api.movement_kind(text) == kind
+
+
+def test_numbers_and_dates():
+    assert api._num("1.234,56") == api._num("1,234.56") == api._num(1234.56) == 1234.56
+    assert api._num("") is None
+    assert api.iso_date("03/11/2026") == api.iso_date("2026-11-03T10:00:00") == "2026-11-03"
+
+
+def test_translations_match():
+    def keys(node):
+        return {k: keys(v) for k, v in node.items()} if isinstance(node, dict) else None
+
+    files = ("strings.json", "translations/en.json", "translations/es.json")
+    strings, en, es = (json.loads((COMPONENT / f).read_text("utf8")) for f in files)
+    assert strings == en
+    assert keys(strings) == keys(es)

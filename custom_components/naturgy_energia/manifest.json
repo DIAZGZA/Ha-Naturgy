@@ -1,0 +1,12 @@
+{
+  "domain": "naturgy_energia",
+  "name": "Naturgy Energía (no oficial)",
+  "codeowners": ["@DIAZGZA"],
+  "config_flow": true,
+  "documentation": "https://github.com/DIAZGZA/Ha-Naturgy",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/DIAZGZA/Ha-Naturgy/issues",
+  "requirements": ["pypdf>=6.0.0"],
+  "version": "0.1.0"
+}

@@ -1,0 +1,135 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Área de Clientes de Naturgy",
+        "description": "Usa los mismos datos que en la web de Naturgy. La contraseña se guarda en este Home Assistant y solo se envía a Naturgy.",
+        "data": {
+          "username": "DNI o NIE",
+          "password": "Contraseña"
+        },
+        "data_description": {
+          "username": "Con la letra",
+          "password": "Si falla, compruébala en la web: varios intentos seguidos pueden bloquear la cuenta"
+        }
+      },
+      "homes": {
+        "title": "Viviendas de este servidor",
+        "description": "Elige qué viviendas guardan sus facturas en PDF en este Home Assistant. Los datos de todas se muestran siempre.",
+        "data": {
+          "homes": "Guardar las facturas de"
+        },
+        "data_description": {
+          "homes": "Si tienes un Home Assistant en cada casa, marca solo la suya"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Naturgy no acepta la contraseña",
+        "description": "Escribe la contraseña actual del Área de Clientes.",
+        "data": {
+          "password": "Contraseña"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Naturgy no acepta el DNI o la contraseña",
+      "blocked": "Naturgy ha bloqueado la petición. Espera una hora antes de repetir",
+      "cannot_connect": "No hay conexión con Naturgy",
+      "api_changed": "Naturgy ha respondido algo inesperado. Mira el registro"
+    },
+    "abort": {
+      "already_configured": "Esta cuenta ya está configurada",
+      "reauth_successful": "Contraseña actualizada"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Viviendas de este servidor",
+        "data": {
+          "homes": "Guardar las facturas de"
+        },
+        "data_description": {
+          "homes": "Se aplica en la siguiente lectura. Las facturas ya guardadas no se borran"
+        }
+      }
+    },
+    "abort": {
+      "no_data": "Todavía no se han leído los datos de Naturgy. Prueba en unos minutos"
+    }
+  },
+  "entity": {
+    "button": {
+      "refresh": {
+        "name": "Actualizar ahora"
+      }
+    },
+    "sensor": {
+      "last_invoice_luz": {
+        "name": "Última factura de luz"
+      },
+      "last_invoice_gas": {
+        "name": "Última factura de gas"
+      },
+      "year_invoiced_luz": {
+        "name": "Luz facturada este año"
+      },
+      "year_invoiced_gas": {
+        "name": "Gas facturado este año"
+      },
+      "last_consumption_luz": {
+        "name": "Consumo de luz del último mes"
+      },
+      "last_consumption_gas": {
+        "name": "Consumo de gas del último mes"
+      },
+      "excedentes_kwh_year": {
+        "name": "Excedentes vertidos este año"
+      },
+      "valoracion_year": {
+        "name": "Valoración de excedentes este año"
+      },
+      "compensacion_year": {
+        "name": "Compensación de excedentes este año"
+      },
+      "carga_bateria_year": {
+        "name": "Cargado en el monedero este año"
+      },
+      "servicios_year": {
+        "name": "Mantenimiento de la caldera este año"
+      },
+      "wallet_used_year": {
+        "name": "Descontado del monedero este año"
+      },
+      "wallet_used_total": {
+        "name": "Descontado del monedero"
+      },
+      "wallet_balance": {
+        "name": "Saldo del monedero"
+      },
+      "wallet_added_total": {
+        "name": "Total abonado al monedero"
+      },
+      "wallet_discounted_total": {
+        "name": "Total descontado del monedero"
+      },
+      "wallet_expired_total": {
+        "name": "Total caducado del monedero"
+      },
+      "last_update": {
+        "name": "Última lectura"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Naturgy no acepta el DNI o la contraseña"
+    },
+    "update_failed": {
+      "message": "No se pudo leer Naturgy: {error}"
+    },
+    "too_soon": {
+      "message": "Espera {minutes} minutos entre consultas para que Naturgy no bloquee la cuenta"
+    }
+  }
+}

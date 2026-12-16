@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Nunca subir datos personales
+*.pdf
+.storage/
+naturgy_facturas/
+config_entry-*.json
+resumen.txt

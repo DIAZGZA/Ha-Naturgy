@@ -1,0 +1,135 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Naturgy customer area",
+        "description": "Use the same details as on the Naturgy website. The password is stored in this Home Assistant and is only sent to Naturgy.",
+        "data": {
+          "username": "DNI or NIE",
+          "password": "Password"
+        },
+        "data_description": {
+          "username": "Including the letter",
+          "password": "If it fails, check it on the website: repeated attempts can lock the account"
+        }
+      },
+      "homes": {
+        "title": "Homes on this server",
+        "description": "Choose which homes save their PDF invoices on this Home Assistant. The figures for every home are always shown.",
+        "data": {
+          "homes": "Save invoices for"
+        },
+        "data_description": {
+          "homes": "If you have one Home Assistant per home, select only its own"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Naturgy rejected the password",
+        "description": "Enter the current password for the customer area.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Naturgy rejected the DNI or the password",
+      "blocked": "Naturgy blocked the request. Wait an hour before trying again",
+      "cannot_connect": "Cannot connect to Naturgy",
+      "api_changed": "Naturgy sent an unexpected response. Check the log"
+    },
+    "abort": {
+      "already_configured": "This account is already configured",
+      "reauth_successful": "Password updated"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Homes on this server",
+        "data": {
+          "homes": "Save invoices for"
+        },
+        "data_description": {
+          "homes": "Applied on the next reading. Invoices that are already saved are not deleted"
+        }
+      }
+    },
+    "abort": {
+      "no_data": "Naturgy data has not been read yet. Try again in a few minutes"
+    }
+  },
+  "entity": {
+    "button": {
+      "refresh": {
+        "name": "Refresh now"
+      }
+    },
+    "sensor": {
+      "last_invoice_luz": {
+        "name": "Last electricity invoice"
+      },
+      "last_invoice_gas": {
+        "name": "Last gas invoice"
+      },
+      "year_invoiced_luz": {
+        "name": "Electricity invoiced this year"
+      },
+      "year_invoiced_gas": {
+        "name": "Gas invoiced this year"
+      },
+      "last_consumption_luz": {
+        "name": "Last month electricity consumption"
+      },
+      "last_consumption_gas": {
+        "name": "Last month gas consumption"
+      },
+      "excedentes_kwh_year": {
+        "name": "Surplus exported this year"
+      },
+      "valoracion_year": {
+        "name": "Surplus value this year"
+      },
+      "compensacion_year": {
+        "name": "Surplus compensated this year"
+      },
+      "carga_bateria_year": {
+        "name": "Added to the wallet this year"
+      },
+      "servicios_year": {
+        "name": "Boiler maintenance this year"
+      },
+      "wallet_used_year": {
+        "name": "Wallet discount this year"
+      },
+      "wallet_used_total": {
+        "name": "Wallet discount"
+      },
+      "wallet_balance": {
+        "name": "Wallet balance"
+      },
+      "wallet_added_total": {
+        "name": "Total added to the wallet"
+      },
+      "wallet_discounted_total": {
+        "name": "Total discounted from the wallet"
+      },
+      "wallet_expired_total": {
+        "name": "Total expired from the wallet"
+      },
+      "last_update": {
+        "name": "Last reading"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Naturgy rejected the DNI or the password"
+    },
+    "update_failed": {
+      "message": "Could not read Naturgy: {error}"
+    },
+    "too_soon": {
+      "message": "Wait {minutes} minutes between readings so that Naturgy does not lock the account"
+    }
+  }
+}
