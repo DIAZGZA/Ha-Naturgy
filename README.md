@@ -44,7 +44,7 @@ Necesita Home Assistant 2026.10 o posterior.
 1. Pulsa **Abrir en HACS** (arriba), añade el repositorio y descárgalo.
 2. Reinicia Home Assistant.
 3. Pulsa **Añadir la integración**. Escribe el DNI con la letra y la contraseña de la web de Naturgy.
-4. Marca qué viviendas guardan sus facturas en ese servidor y ponles un nombre corto.
+4. Marca qué viviendas guardan sus facturas en ese servidor y ponles un nombre corto. Arriba verás la dirección de cada número.
 
 <details>
 <summary>Instalación a mano</summary>
@@ -89,60 +89,29 @@ Si ya la tenías, actualízala en **Ajustes → Automatizaciones y escenas → P
 
 Si tienes dos servidores con la misma cuenta, créala solo en uno para no recibir el aviso dos veces.
 
-## 📁 Dónde se guardan las facturas
+## 🗄️ Dónde se guarda todo
 
-Por vivienda, año de emisión y servicio:
+En `/config/naturgy_facturas/`, dentro de tu servidor:
 
-```text
-/config/naturgy_facturas/
-└── <vivienda>/
-    ├── 2025/
-    │   └── luz/2025-12_<factura>.pdf
-    └── 2026/
-        ├── gas/2026-10_<factura>.pdf
-        └── luz/2026-11_<factura>.pdf
-```
+- 📁 **Facturas en PDF**, por vivienda, año de emisión y servicio.
+- 🗄️ **Base de datos** con facturas, consumo y monedero. Conserva lo que Naturgy deja de mostrar.
 
-En cada lectura se descargan hasta 12 facturas. Si hay más, sigue un día después hasta completar el histórico. Si cambias el nombre de una vivienda en **Configurar**, sus facturas pasan a la carpeta nueva en la siguiente lectura.
-
-### 🏠🏡 Un servidor en cada casa
-
-Instálala en los dos con la misma cuenta y marca en cada uno solo su vivienda. Cada servidor guarda sus facturas, y los dos muestran los datos de ambas casas y del monedero.
-
-## 🗄️ Base de datos
-
-Todo lo leído se guarda en `/config/naturgy_facturas/naturgy_energia.db` (SQLite): facturas con su desglose, consumo mensual, viviendas, movimientos y saldo del monedero.
-
-- Lo que Naturgy deja de mostrar **se conserva** y sigue en la tarjeta.
-- Si borras la integración, los PDF y la base de datos se quedan. Al añadirla de nuevo con la misma cuenta, se recupera el histórico.
-- Está dentro de `/config`, así que entra en las copias de seguridad de Home Assistant. **Actívalas**: son lo que te protege si falla el disco.
-
-## ☀️ Cómo se cuentan los excedentes
-
-`Valoración excedentes` = `Compensación Excedentes` + `Importe a cargar en la Batería Virtual`
-
-- La **compensación** se resta antes del impuesto eléctrico y del IVA, así que ahorra algo más de lo que pone la factura. La amortización lo tiene en cuenta.
-- El **monedero** se descuenta al final: 1 € es 1 €.
-- Lo aportado se cuenta una sola vez. Gastar después el monedero no suma de nuevo.
+Activa las copias de seguridad de Home Assistant: es lo que te protege si falla el disco.
 
 ## 🔄 Cuándo se actualiza
 
-**Una vez al mes** (cada 30 días), o cuando pulses el botón de la tarjeta. En **Configurar** puedes cambiarlo a semanal o diario.
-
-- Si quedan facturas por descargar o falla algún dato, lo intenta también los días siguientes. Tras 3 intentos sin avanzar, espera al mes siguiente.
-- Si Naturgy no responde, reintenta cada 3 horas y mantiene los últimos datos durante 7 días.
-- Si rechaza la contraseña, Home Assistant te pide la nueva.
+**Una vez al mes**, o al pulsar ⟳ en la tarjeta. Puedes cambiarlo a semanal o diario. El histórico se descarga los primeros días, 12 facturas cada vez.
 
 ## 🔒 Tus datos
 
-- La integración solo lee: no cambia nada en tu contrato.
-- La contraseña se envía únicamente a `api.naturgy.com` y se guarda **cifrada**.
-- La clave para descifrarla está en otro archivo del mismo servidor, porque la integración tiene que entrar sola. Evita que la contraseña quede a la vista, pero no protege frente a quien tenga acceso a todo el servidor o a una copia completa sin cifrar. Activa el cifrado de las copias de seguridad.
-- Si actualizas desde la 0.2, las copias de seguridad antiguas aún llevan la contraseña sin cifrar.
-- El DNI, las facturas y la base de datos no se cifran.
-- El CUPS y la fecha de fin de contrato se ven en la tarjeta: tenlo en cuenta si compartes una captura.
-- Los PDF solo se abren con la sesión iniciada. Cualquier usuario de tu Home Assistant puede ver los de la tarjeta.
-- El archivo de **diagnóstico** no incluye DNI, direcciones, CUPS, contratos ni importes.
+- Solo lee: no cambia nada en tu contrato.
+- La contraseña se guarda **cifrada** y se envía únicamente a `api.naturgy.com`. La clave está en el mismo servidor: [qué protege y qué no](DOCS.md#-seguridad).
+- La tarjeta muestra el CUPS. Tápalo si compartes una captura.
+
+## 📚 Más información
+
+- 📘 [**Guía completa**](DOCS.md): opciones, sensores, cálculos y problemas frecuentes.
+- 📝 [**Historial de cambios**](CHANGELOG.md)
 
 ## 🙏 Créditos
 
